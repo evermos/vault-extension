@@ -1,6 +1,6 @@
 # Security policy
 
-LeanVault is unaudited security software. Version 1.0.0 can authenticate, decrypt, create, and update
+EvermosVault is unaudited security software. Version 1.0.0 can authenticate, decrypt, create, and update
 personal login ciphers, but it has not received an independent security audit and is not recommended
 for critical production credentials.
 
@@ -35,7 +35,7 @@ for critical production credentials.
   save/update decision. Pending plaintext is memory-only, expires after two minutes, and is cleared
   on lock/logout; a selected credential is sent to the page script only after a user click.
 - Errors exposed to the popup do not include response bodies.
-- Website icons are resolved with Chrome's local `_favicon` facility; LeanVault does not send saved
+- Website icons are resolved with Chrome's local `_favicon` facility; EvermosVault does not send saved
   vault URLs to a third-party favicon service.
 - URI matching is directional and fail-closed: a child-domain credential cannot be offered to its
   parent domain, and unsupported match strategies never authorize fill or credential disclosure.

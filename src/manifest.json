@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "LeanVault",
-  "short_name": "LeanVault",
-  "description": "A lightweight, open-source client for Vaultwarden-compatible servers.",
+  "name": "EvermosVault",
+  "short_name": "EvermosVault",
+  "description": "A lightweight, open-source client for Vaultwarden-compatible servers. Inspired by LeanVault.",
   "version": "1.0.0",
   "icons": {
     "16": "icons/icon-16.png",
@@ -13,7 +13,7 @@
   "minimum_chrome_version": "120",
   "action": {
     "default_popup": "popup/index.html",
-    "default_title": "LeanVault",
+    "default_title": "EvermosVault",
     "default_icon": {
       "16": "icons/icon-16.png",
       "32": "icons/icon-32.png"

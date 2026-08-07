@@ -22,6 +22,7 @@ export interface VaultDecryptionResult {
   folders: VaultFolder[];
   organizations: VaultOrganization[];
   collections: VaultCollection[];
+  organizationKeys: Map<string, Uint8Array>;
 }
 
 export type VaultScope =
@@ -75,10 +76,7 @@ export async function decryptVault(
   const organizations = decryptOrganizations(profile);
   const collections = await decryptCollections(sync, orgKeys);
 
-  for (const organizationKey of orgKeys.values()) {
-    organizationKey.fill(0);
-  }
-  return { items, failures, folders, organizations, collections };
+  return { items, failures, folders, organizations, collections, organizationKeys: orgKeys };
 }
 
 export function matchesVaultScope(item: VaultItem, scope: VaultScope): boolean {

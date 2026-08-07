@@ -95,6 +95,10 @@ const loginNotes = element<HTMLTextAreaElement>("login-notes");
 const loginFields = element<HTMLDivElement>("login-fields");
 const addFieldButton = element<HTMLButtonElement>("add-field");
 const loginFolder = element<HTMLSelectElement>("login-folder");
+const loginOwnerWrap = element<HTMLDivElement>("login-owner-wrap");
+const loginOrganization = element<HTMLSelectElement>("login-organization");
+const loginCollectionsWrap = element<HTMLDivElement>("login-collections-wrap");
+const loginCollections = element<HTMLDivElement>("login-collections");
 const loginFavorite = element<HTMLInputElement>("login-favorite");
 const editorSubmit = element<HTMLButtonElement>("editor-submit");
 const editorCancel = element<HTMLButtonElement>("editor-cancel");
@@ -245,9 +249,10 @@ addUriButton.addEventListener("click", () => {
 addFieldButton.addEventListener("click", () => {
   loginFields.append(createFieldRow({ name: "", value: "", hidden: false }));
 });
+loginOrganization.addEventListener("change", () => renderCollectionOptions());
 
 async function initialize(): Promise<void> {
-  appVersion.textContent = `LeanVault ${chrome.runtime.getManifest().version}`;
+  appVersion.textContent = `EvermosVault ${chrome.runtime.getManifest().version}`;
   currentUrl = await activeTabUrl();
   const theme = await readTheme();
   themeSelect.value = theme;
@@ -583,6 +588,7 @@ async function loadFolders(): Promise<void> {
   foldersLoaded = true;
   renderFolderFilterOptions();
   renderEditorFolderOptions();
+  renderEditorOrganizationOptions();
 }
 
 function renderFolderFilterOptions(): void {
@@ -623,6 +629,43 @@ function renderEditorFolderOptions(): void {
   if ([...loginFolder.options].some((option) => option.value === previous)) {
     loginFolder.value = previous;
   }
+}
+
+function renderEditorOrganizationOptions(): void {
+  const previous = loginOrganization.value;
+  loginOrganization.replaceChildren();
+  loginOrganization.append(new Option("My vault (personal)", ""));
+  for (const organization of organizations) {
+    loginOrganization.append(new Option(organization.name, organization.id));
+  }
+  if ([...loginOrganization.options].some((option) => option.value === previous)) {
+    loginOrganization.value = previous;
+  }
+  renderCollectionOptions();
+}
+
+function renderCollectionOptions(): void {
+  const organizationId = loginOrganization.value;
+  loginCollectionsWrap.hidden = !organizationId;
+  loginCollections.replaceChildren();
+  if (!organizationId) {
+    return;
+  }
+  for (const collection of collections.filter((entry) => entry.organizationId === organizationId)) {
+    const label = document.createElement("label");
+    label.className = "check-label";
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    checkbox.value = collection.id;
+    label.append(checkbox, document.createTextNode(collection.name));
+    loginCollections.append(label);
+  }
+}
+
+function collectSelectedCollectionIds(): string[] {
+  return [...loginCollections.querySelectorAll<HTMLInputElement>('input[type="checkbox"]:checked')].map(
+    (checkbox) => checkbox.value,
+  );
 }
 
 function renderItems(items: VaultItemSummary[]): void {
@@ -884,6 +927,9 @@ function openEditor(item?: VaultItemDetail): void {
   loginFavorite.checked = item?.favorite ?? false;
   renderEditorFolderOptions();
   loginFolder.value = item?.folderId ?? "";
+  loginOwnerWrap.hidden = Boolean(item);
+  loginOrganization.value = "";
+  renderCollectionOptions();
   loginUris.replaceChildren();
   const uris = item?.uris.length ? item.uris : [{ uri: editableCurrentUrl() }];
   for (const uri of uris) {
@@ -1017,6 +1063,12 @@ function collectFields(): LoginWriteField[] {
 }
 
 async function saveEditor(): Promise<void> {
+  const creatingInOrganization = !editingId && loginOrganization.value;
+  const collectionIds = creatingInOrganization ? collectSelectedCollectionIds() : [];
+  if (creatingInOrganization && collectionIds.length === 0) {
+    showError(new Error("Choose at least one collection for an organization login."));
+    return;
+  }
   setBusy(editorSubmit, true, "Saving…");
   clearStatus();
   try {
@@ -1030,6 +1082,9 @@ async function saveEditor(): Promise<void> {
       favorite: loginFavorite.checked,
       folderId: loginFolder.value || null,
       fields: collectFields(),
+      ...(creatingInOrganization
+        ? { organizationId: loginOrganization.value, collectionIds }
+        : {}),
     };
     const id = editingId;
     const data = await request(id ? { type: "vault.update", id, login } : { type: "vault.create", login });
@@ -1316,9 +1371,9 @@ function showView(name: keyof typeof views): void {
   navGenerator.classList.toggle("active", name === "generator");
   accountAvatar.classList.toggle("active", name === "settings");
   appTitle.textContent = ({
-    setup: "LeanVault",
-    login: "LeanVault",
-    locked: "LeanVault",
+    setup: "EvermosVault",
+    login: "EvermosVault",
+    locked: "EvermosVault",
     vault: "Vault",
     generator: "Generator",
     settings: "Settings",
@@ -1338,7 +1393,7 @@ function serverLabel(baseUrl: string, version?: string): string {
 
 function accountInitials(accountEmail: string): string {
   const local = accountEmail.split("@", 1)[0]?.replace(/[^a-z]/gi, "") ?? "";
-  return (local.slice(0, 2) || "LV").toLocaleUpperCase();
+  return (local.slice(0, 2) || "EV").toLocaleUpperCase();
 }
 
 function setBusy(button: HTMLButtonElement, busy: boolean, label: string): void {
@@ -1346,14 +1401,28 @@ function setBusy(button: HTMLButtonElement, busy: boolean, label: string): void 
   button.textContent = label;
 }
 
+let statusDismissTimer: ReturnType<typeof setTimeout> | null = null;
+
 function clearStatus(): void {
   status.textContent = "";
   status.className = "status";
+  if (statusDismissTimer) {
+    clearTimeout(statusDismissTimer);
+    statusDismissTimer = null;
+  }
 }
 
 function showStatus(message: string, style: "neutral" | "success" | "error"): void {
   status.textContent = message;
   status.className = `status ${style === "success" ? "success-text" : style === "error" ? "error-text" : ""}`;
+  if (statusDismissTimer) {
+    clearTimeout(statusDismissTimer);
+  }
+  statusDismissTimer = setTimeout(() => {
+    statusDismissTimer = null;
+    status.textContent = "";
+    status.className = "status";
+  }, 5_000);
 }
 
 function showError(error: unknown): void {

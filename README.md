@@ -1,31 +1,33 @@
-# LeanVault
+# EvermosVault
 
-LeanVault is a lightweight, open-source Manifest V3 password-manager extension for
+Inspired by [LeanVault](https://github.com/jsjain/vaultwarden-chrome-extension).
+
+EvermosVault is a lightweight, open-source Manifest V3 password-manager extension for
 [Vaultwarden](https://github.com/dani-garcia/vaultwarden) and compatible Bitwarden API servers.
 It is a community-built alternative for people who want a smaller browser client focused on the
 core login workflow: search, site matching, fill, copy, create, edit, and save prompts.
 
-LeanVault is not a fork of the official Bitwarden browser extension. It implements compatible
+EvermosVault is not a fork of the official Bitwarden browser extension. It implements compatible
 protocol behavior independently and deliberately avoids pulling the official Angular application
 and its full feature surface into the browser.
 
 > [!IMPORTANT]
-> LeanVault is an unofficial independent project. It is not associated with, sponsored by,
+> EvermosVault is an unofficial independent project. It is not associated with, sponsored by,
 > endorsed by, or supported by Bitwarden, Bitwarden Inc., or the Vaultwarden project. Bitwarden is
-> a trademark of Bitwarden Inc. Report LeanVault bugs to this repository, not to official Bitwarden
+> a trademark of Bitwarden Inc. Report EvermosVault bugs to this repository, not to official Bitwarden
 > or Vaultwarden support channels.
 
 > [!WARNING]
 > This is unaudited security software. Test it with a non-critical account before trusting it with
 > important credentials, and review the documented security boundaries before regular use.
 
-## Why LeanVault?
+## Why EvermosVault?
 
 Vaultwarden provides a resource-efficient, self-hosted implementation of the Bitwarden-compatible
-server API. LeanVault applies the same lightweight idea to the browser client: a small extension,
+server API. EvermosVault applies the same lightweight idea to the browser client: a small extension,
 limited runtime permissions, no analytics, and independently loaded cryptography only when needed.
 
-Version **1.0.0** is LeanVault's first public MVP release and provides:
+Version **1.0.0** is EvermosVault's first public MVP release and provides:
 
 - Custom Vaultwarden server URLs, including reverse-proxy subpaths.
 - PBKDF2 and Bitwarden-compatible Argon2id authentication.
@@ -57,7 +59,7 @@ Then:
 1. Open `chrome://extensions`.
 2. Enable **Developer mode**.
 3. Choose **Load unpacked** and select the generated `dist/` directory.
-4. After each update, confirm the version shown in LeanVault **Settings**.
+4. After each update, confirm the version shown in EvermosVault **Settings**.
 
 Every test build increments the extension version so a successful Chrome reload is visible.
 
@@ -99,5 +101,5 @@ contents, master passwords, tokens, encryption keys, or logs containing secrets.
 
 ## License
 
-LeanVault is released under [GPL-3.0-only](LICENSE). The compatible protocol and referenced product
+EvermosVault is released under [GPL-3.0-only](LICENSE). The compatible protocol and referenced product
 names do not imply affiliation with their respective projects or trademark owners.

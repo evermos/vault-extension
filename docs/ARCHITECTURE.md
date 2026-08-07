@@ -2,7 +2,7 @@
 
 ## Runtime boundaries
 
-LeanVault treats every browser execution context as a security and memory boundary:
+EvermosVault treats every browser execution context as a security and memory boundary:
 
 1. The Manifest V3 service worker registers event listeners synchronously and dispatches to small
    feature modules.

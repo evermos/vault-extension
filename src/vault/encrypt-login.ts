@@ -1,6 +1,5 @@
 import {
   decryptSymmetricBytes,
-  encryptSymmetricBytes,
   encryptSymmetricString,
   sha256Base64,
 } from "../crypto/bitwarden-crypto";
@@ -26,31 +25,38 @@ export interface LoginWriteInput {
   favorite?: boolean;
   folderId?: string | null;
   fields?: LoginWriteField[];
+  organizationId?: string | null;
+  collectionIds?: string[];
+}
+
+export interface OrganizationKey {
+  organizationId: string;
+  key: Uint8Array;
 }
 
 export async function createEncryptedLogin(
   input: LoginWriteInput,
   userKey: Uint8Array,
+  organization?: OrganizationKey,
 ): Promise<Record<string, unknown>> {
   const clean = validateLoginInput(input);
-  const itemKey = crypto.getRandomValues(new Uint8Array(64));
-  try {
-    return {
-      type: 1,
-      folderId: clean.folderId,
-      organizationId: null,
-      key: await encryptSymmetricBytes(itemKey, userKey),
-      name: await encryptSymmetricString(clean.name, itemKey),
-      notes: clean.notes ? await encryptSymmetricString(clean.notes, itemKey) : null,
-      favorite: clean.favorite,
-      reprompt: 0,
-      fields: await encryptedFields(clean.fields, itemKey),
-      passwordHistory: [],
-      login: await encryptedLogin(clean, itemKey),
-    };
-  } finally {
-    itemKey.fill(0);
-  }
+  const baseKey = organization ? organization.key : userKey;
+  // Vaultwarden does not persist a per-item "Key" wrapper on cipher creation (unlike
+  // official Bitwarden servers with key-rotation-v2), so fields are encrypted directly
+  // with the account/organization key instead of a discarded random item key.
+  return {
+    type: 1,
+    folderId: clean.folderId,
+    organizationId: organization?.organizationId ?? null,
+    key: null,
+    name: await encryptSymmetricString(clean.name, baseKey),
+    notes: clean.notes ? await encryptSymmetricString(clean.notes, baseKey) : null,
+    favorite: clean.favorite,
+    reprompt: 0,
+    fields: await encryptedFields(clean.fields, baseKey),
+    passwordHistory: [],
+    login: await encryptedLogin(clean, baseKey),
+  };
 }
 
 export async function updateEncryptedLogin(

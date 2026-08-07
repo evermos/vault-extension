@@ -428,7 +428,8 @@ button:disabled { cursor: wait; opacity: .6; }
 .field-grid .inline-field { min-width: 0; }
 .field-grid input { min-width: 0; }
 
-.uri-list, .field-list { display: grid; gap: 8px; }
+.uri-list, .field-list, .collection-list { display: grid; gap: 8px; }
+.collection-list { padding: 9px; border: 1px solid var(--border-soft); border-radius: 10px; background: var(--surface); }
 .uri-row, .field-row {
   display: grid;
   gap: 6px;

@@ -187,6 +187,18 @@ export class VaultwardenClient {
     return this.authenticatedRecord(baseUrl, accessToken, "/ciphers", "POST", payload);
   }
 
+  async createOrganizationCipher(
+    baseUrl: string,
+    accessToken: string,
+    payload: Record<string, unknown>,
+    collectionIds: string[],
+  ): Promise<Record<string, unknown>> {
+    return this.authenticatedRecord(baseUrl, accessToken, "/ciphers/create", "POST", {
+      cipher: payload,
+      collectionIds,
+    });
+  }
+
   async updateCipher(
     baseUrl: string,
     accessToken: string,

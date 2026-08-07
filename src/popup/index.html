@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>LeanVault</title>
+    <title>EvermosVault</title>
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
@@ -13,13 +13,13 @@
           <button id="header-back" class="header-back" type="button" aria-label="Back to vault" title="Back to vault" hidden>←</button>
           <span id="brand-mark" class="mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="16" height="18" rx="3"/><path d="M3 7h3M3 17h3"/><circle cx="13" cy="12" r="5"/><circle cx="13" cy="12" r="1.7"/><path d="M13 7v1.5M13 15.5V17M8 12h1.5M16.5 12H18"/></svg></span>
           <div class="brand">
-            <h1 id="app-title">LeanVault</h1>
+            <h1 id="app-title">EvermosVault</h1>
             <p id="subtitle">Lightweight Vaultwarden client</p>
           </div>
         </div>
         <div class="header-actions">
           <button id="add-login" class="new-button" type="button" hidden><span aria-hidden="true">＋</span> New</button>
-          <button id="account-avatar" class="avatar-button" type="button" title="Open settings" aria-label="Open settings" hidden>LV</button>
+          <button id="account-avatar" class="avatar-button" type="button" title="Open settings" aria-label="Open settings" hidden>EV</button>
           <span id="state-pill" class="pill neutral">Starting</span>
         </div>
       </header>
@@ -27,7 +27,7 @@
       <section id="setup-view" class="view auth-view" hidden>
         <div>
           <h2>Connect your server</h2>
-          <p class="detail">LeanVault requests access only to the server origin you choose.</p>
+          <p class="detail">EvermosVault requests access only to the server origin you choose.</p>
         </div>
         <form id="server-form">
           <label for="server-url">Vaultwarden URL</label>
@@ -174,7 +174,7 @@
         </div>
         <div class="settings-card">
           <h2>Excluded domains</h2>
-          <p class="detail">LeanVault will not suggest, fill, or save credentials on these domains.</p>
+          <p class="detail">EvermosVault will not suggest, fill, or save credentials on these domains.</p>
           <form id="excluded-domain-form" class="inline-field">
             <input id="excluded-domain" inputmode="url" autocomplete="off" placeholder="example.com" />
             <button class="small-button" type="submit">Add</button>
@@ -186,6 +186,7 @@
           <p id="settings-account" class="setting-value"></p>
           <p id="settings-server" class="detail truncate"></p>
           <p id="app-version" class="detail"></p>
+          <p class="detail">Inspired by LeanVault.</p>
           <div class="settings-actions">
             <button id="sync" class="secondary" type="button">Sync now</button>
             <button id="logout" class="danger-button" type="button">Log out</button>
@@ -268,6 +269,16 @@
           <button id="add-field" class="link-button" type="button">+ New custom field</button>
           <label for="login-folder">Folder</label>
           <select id="login-folder"></select>
+          <div id="login-owner-wrap">
+            <label for="login-organization">Owner</label>
+            <select id="login-organization">
+              <option value="">My vault (personal)</option>
+            </select>
+          </div>
+          <div id="login-collections-wrap" hidden>
+            <div class="section-heading"><span class="label">Collections</span></div>
+            <div id="login-collections" class="collection-list"></div>
+          </div>
           <label class="check-label"><input id="login-favorite" type="checkbox" /> Favorite</label>
           <div class="settings-actions">
             <button id="editor-submit" type="submit">Save</button>

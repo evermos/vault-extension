@@ -45,6 +45,7 @@ export class VaultController {
   private folderCache: VaultFolder[] = [];
   private organizationCache: VaultOrganization[] = [];
   private collectionCache: VaultCollection[] = [];
+  private organizationKeyCache = new Map<string, Uint8Array>();
   private decryptionFailures = 0;
   private readonly repromptAuthorizations = new Map<string, number>();
   private readonly pendingCaptures = new Map<number, PendingCapture>();
@@ -244,6 +245,7 @@ export class VaultController {
       this.folderCache = decrypted.folders;
       this.organizationCache = decrypted.organizations;
       this.collectionCache = decrypted.collections;
+      this.replaceOrganizationKeyCache(decrypted.organizationKeys);
       this.decryptionFailures = decrypted.failures;
       const updated: AccountMetadata = {
         ...account,
@@ -294,11 +296,29 @@ export class VaultController {
   }
 
   async createLogin(input: LoginWriteInput): Promise<void> {
+    await this.requireVault();
+    const organizationId = input.organizationId ?? undefined;
+    const organizationKey = organizationId ? this.organizationKeyCache.get(organizationId) : undefined;
+    if (organizationId && !organizationKey) {
+      throw new Error("This organization's key is not available. Sync the vault and try again.");
+    }
+    const collectionIds = organizationId ? (input.collectionIds ?? []) : [];
+    if (organizationId && collectionIds.length === 0) {
+      throw new Error("Choose at least one collection for an organization login.");
+    }
     const session = await this.refreshSessionIfNeeded(await requireSession());
     const userKey = requireUserKey(session.userKey);
     try {
-      const payload = await createEncryptedLogin(input, userKey);
-      await this.client.createCipher(session.baseUrl, session.accessToken, payload);
+      const payload = await createEncryptedLogin(
+        input,
+        userKey,
+        organizationId && organizationKey ? { organizationId, key: organizationKey } : undefined,
+      );
+      if (organizationId) {
+        await this.client.createOrganizationCipher(session.baseUrl, session.accessToken, payload, collectionIds);
+      } else {
+        await this.client.createCipher(session.baseUrl, session.accessToken, payload);
+      }
       await this.sync(userKey);
     } finally {
       wipe(userKey);
@@ -339,7 +359,7 @@ export class VaultController {
       throw new Error("Refusing to fill an HTTPS login into an insecure HTTP page.");
     }
     if (item.reprompt && !this.isRepromptAuthorized(item)) {
-      throw new Error("Open LeanVault and confirm the master password for this protected login.");
+      throw new Error("Open EvermosVault and confirm the master password for this protected login.");
     }
     return { username: item.username, password: item.password };
   }
@@ -482,6 +502,7 @@ export class VaultController {
     this.folderCache = decrypted.folders;
     this.organizationCache = decrypted.organizations;
     this.collectionCache = decrypted.collections;
+    this.replaceOrganizationKeyCache(decrypted.organizationKeys);
     this.decryptionFailures = decrypted.failures;
     if (account.itemCount !== decrypted.items.length) {
       await writeAccountMetadata({ ...account, itemCount: decrypted.items.length });
@@ -502,9 +523,17 @@ export class VaultController {
     this.folderCache = [];
     this.organizationCache = [];
     this.collectionCache = [];
+    this.replaceOrganizationKeyCache(new Map());
     this.decryptionFailures = 0;
     this.repromptAuthorizations.clear();
     this.pendingCaptures.clear();
+  }
+
+  private replaceOrganizationKeyCache(next: Map<string, Uint8Array>): void {
+    for (const key of this.organizationKeyCache.values()) {
+      wipe(key);
+    }
+    this.organizationKeyCache = next;
   }
 
   private isRepromptAuthorized(item: VaultItem): boolean {

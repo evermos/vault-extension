@@ -63,7 +63,7 @@ function showFieldMenu(input: HTMLInputElement): void {
   if (suggestions.length === 0 && input.type.toLowerCase() !== "password") return;
   const host = overlayHost("leanvault-field-menu", input);
   const root = host.shadowRoot!;
-  root.innerHTML = `<style>${styles}</style><div class="field-menu" role="listbox"><div class="menu-title"><span>LeanVault</span><button class="menu-close" type="button" aria-label="Dismiss autofill suggestions" title="Dismiss">×</button></div><div class="choices"></div></div>`;
+  root.innerHTML = `<style>${styles}</style><div class="field-menu" role="listbox"><div class="menu-title"><span>EvermosVault</span><button class="menu-close" type="button" aria-label="Dismiss autofill suggestions" title="Dismiss">×</button></div><div class="choices"></div></div>`;
   const choices = root.querySelector<HTMLDivElement>(".choices")!;
   const close = root.querySelector<HTMLButtonElement>(".menu-close")!;
   close.addEventListener("pointerdown", (event) => event.preventDefault());
@@ -112,7 +112,7 @@ function showFieldToggle(input: HTMLInputElement): void {
   if (suggestions.length === 0 && input.type.toLowerCase() !== "password") return;
   const host = overlayHost("leanvault-field-toggle", input);
   const root = host.shadowRoot!;
-  root.innerHTML = `<style>${styles}</style><button class="field-toggle" type="button" aria-label="Toggle LeanVault suggestions" aria-expanded="true" title="Show or hide LeanVault suggestions"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="16" height="18" rx="3"/><path d="M3 7h3M3 17h3"/><circle cx="13" cy="12" r="5"/><circle cx="13" cy="12" r="1.7"/><path d="M13 7v1.5M13 15.5V17M8 12h1.5M16.5 12H18"/></svg></button>`;
+  root.innerHTML = `<style>${styles}</style><button class="field-toggle" type="button" aria-label="Toggle EvermosVault suggestions" aria-expanded="true" title="Show or hide EvermosVault suggestions"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="16" height="18" rx="3"/><path d="M3 7h3M3 17h3"/><circle cx="13" cy="12" r="5"/><circle cx="13" cy="12" r="1.7"/><path d="M13 7v1.5M13 15.5V17M8 12h1.5M16.5 12H18"/></svg></button>`;
   const button = root.querySelector<HTMLButtonElement>(".field-toggle")!;
   button.addEventListener("pointerdown", (event) => event.preventDefault());
   button.addEventListener("click", () => {
@@ -167,7 +167,7 @@ async function fill(id: string, preferred: HTMLInputElement, host: HTMLElement):
     (password ?? username)?.focus();
     closeFieldMenu(host);
   } catch (error) {
-    showTransient(error instanceof Error ? error.message : "LeanVault could not fill this login.");
+    showTransient(error instanceof Error ? error.message : "EvermosVault could not fill this login.");
   }
 }
 
@@ -181,7 +181,7 @@ async function generateAndFill(input: HTMLInputElement, host: HTMLElement): Prom
     closeFieldMenu(host);
     showTransient("A generated password was filled. Save it after submitting this form.");
   } catch (error) {
-    showTransient(error instanceof Error ? error.message : "LeanVault could not generate a password.");
+    showTransient(error instanceof Error ? error.message : "EvermosVault could not generate a password.");
   }
 }
 
@@ -237,7 +237,7 @@ function renderSavePrompt(prompt: SitePrompt): void {
   host.style.bottom = "auto";
   const root = host.shadowRoot!;
   root.innerHTML = `<style>${styles}</style><form class="prompt">
-    <div class="prompt-heading"><strong>${prompt.action === "update" ? "Update existing login" : "Save login to LeanVault"}</strong><button class="close" type="button" aria-label="Not now">×</button></div>
+    <div class="prompt-heading"><strong>${prompt.action === "update" ? "Update existing login" : "Save login to EvermosVault"}</strong><button class="close" type="button" aria-label="Not now">×</button></div>
     <label>Name<input class="prompt-name" maxlength="1000" required></label>
     <label>Username<input class="prompt-username" maxlength="1000"></label>
     <label>Password<div class="password-edit"><input class="prompt-password" type="password" maxlength="10000"><button class="show" type="button">Show</button></div></label>
@@ -283,7 +283,7 @@ function renderSavePrompt(prompt: SitePrompt): void {
     }).catch((error: unknown) => {
       save.disabled = false;
       save.textContent = prompt.action === "update" ? "Update" : "Save";
-      showTransient(error instanceof Error ? error.message : "LeanVault could not save this login.");
+      showTransient(error instanceof Error ? error.message : "EvermosVault could not save this login.");
     });
   });
 }
@@ -454,7 +454,7 @@ function faviconUrl(uri?: string): string {
 
 async function request(value: ExtensionRequest): Promise<ResponseData> {
   const response = (await chrome.runtime.sendMessage(value)) as ExtensionResponse | undefined;
-  if (!response) throw new Error("LeanVault is unavailable.");
+  if (!response) throw new Error("EvermosVault is unavailable.");
   if (!response.ok) throw new Error(response.error);
   return response.data;
 }

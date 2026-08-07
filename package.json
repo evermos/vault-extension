@@ -1,8 +1,8 @@
 {
-  "name": "lean-vault-extension",
+  "name": "evermos-vault-extension",
   "version": "1.0.0",
   "private": true,
-  "description": "A lightweight, open-source browser extension for Vaultwarden-compatible servers.",
+  "description": "A lightweight, open-source browser extension for Vaultwarden-compatible servers. Inspired by LeanVault.",
   "license": "GPL-3.0-only",
   "repository": {
     "type": "git",

@@ -186,7 +186,7 @@ async function requireSiteIntegrationEnabled(): Promise<void> {
 
 async function requireSiteAllowed(url: string) {
   const options = await readBrowserIntegrationOptions();
-  if (isUrlExcluded(url, options)) throw new Error("LeanVault is disabled for this domain.");
+  if (isUrlExcluded(url, options)) throw new Error("EvermosVault is disabled for this domain.");
   return options;
 }
 

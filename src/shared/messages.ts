@@ -222,7 +222,12 @@ function validLogin(value: unknown): value is LoginWriteInput {
     Array.isArray(login.uris) &&
     login.uris.length <= 20 &&
     login.uris.every(isLoginUri) &&
-    (login.fields === undefined || (Array.isArray(login.fields) && login.fields.length <= 100 && login.fields.every(isLoginField)))
+    (login.fields === undefined || (Array.isArray(login.fields) && login.fields.length <= 100 && login.fields.every(isLoginField))) &&
+    (login.organizationId === undefined || login.organizationId === null || boundedString(login.organizationId, 128)) &&
+    (login.collectionIds === undefined ||
+      (Array.isArray(login.collectionIds) &&
+        login.collectionIds.length <= 100 &&
+        login.collectionIds.every((id) => boundedString(id, 128))))
   );
 }
 
