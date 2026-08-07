@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>EvermosVault</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <main>
+      <header class="app-header">
+        <div class="header-copy">
+          <button id="header-back" class="header-back" type="button" aria-label="Back to vault" title="Back to vault" hidden>←</button>
+          <span id="brand-mark" class="mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="16" height="18" rx="3"/><path d="M3 7h3M3 17h3"/><circle cx="13" cy="12" r="5"/><circle cx="13" cy="12" r="1.7"/><path d="M13 7v1.5M13 15.5V17M8 12h1.5M16.5 12H18"/></svg></span>
+          <div class="brand">
+            <h1 id="app-title">EvermosVault</h1>
+            <p id="subtitle">Lightweight Vaultwarden client</p>
+          </div>
+        </div>
+        <div class="header-actions">
+          <button id="add-login" class="new-button" type="button" hidden><span aria-hidden="true">＋</span> New</button>
+          <button id="account-avatar" class="avatar-button" type="button" title="Open settings" aria-label="Open settings" hidden>EV</button>
+          <span id="state-pill" class="pill neutral">Starting</span>
+        </div>
+      </header>
+
+      <section id="setup-view" class="view auth-view" hidden>
+        <div>
+          <h2>Connect your server</h2>
+          <p class="detail">EvermosVault requests access only to the server origin you choose.</p>
+        </div>
+        <form id="server-form">
+          <label for="server-url">Vaultwarden URL</label>
+          <input id="server-url" type="url" inputmode="url" autocomplete="url" placeholder="https://vault.example.com" required />
+          <button id="server-submit" type="submit">Verify server</button>
+        </form>
+      </section>
+
+      <section id="login-view" class="view auth-view" hidden>
+        <div class="section-heading">
+          <div>
+            <h2>Sign in</h2>
+            <p id="server-detail" class="detail"></p>
+          </div>
+          <button id="change-server" class="link-button" type="button">Change</button>
+        </div>
+        <form id="login-form">
+          <label for="email">Email</label>
+          <input id="email" type="email" autocomplete="username" required />
+          <label for="master-password">Master password</label>
+          <input id="master-password" type="password" autocomplete="current-password" required />
+
+          <fieldset id="two-factor-fields" hidden>
+            <legend>Two-step login</legend>
+            <label for="two-factor-provider">Method</label>
+            <select id="two-factor-provider"></select>
+            <button id="send-email-code" class="secondary" type="button" hidden>Send email code</button>
+            <label for="two-factor-token">Verification code</label>
+            <input id="two-factor-token" inputmode="text" autocomplete="one-time-code" />
+            <label class="check-label"><input id="two-factor-remember" type="checkbox" /> Remember this device</label>
+          </fieldset>
+
+          <fieldset id="device-fields" hidden>
+            <legend>New device verification</legend>
+            <p class="detail">Enter the verification code sent by your server.</p>
+            <label for="device-otp">Device verification code</label>
+            <input id="device-otp" autocomplete="one-time-code" />
+          </fieldset>
+
+          <button id="login-submit" type="submit">Sign in and sync</button>
+        </form>
+      </section>
+
+      <section id="locked-view" class="view auth-view" hidden>
+        <div class="lock-hero" aria-hidden="true">●</div>
+        <div class="centered">
+          <h2>Vault locked</h2>
+          <p id="locked-account" class="detail"></p>
+        </div>
+        <form id="unlock-form">
+          <label for="unlock-password">Master password</label>
+          <input id="unlock-password" type="password" autocomplete="current-password" required />
+          <button id="unlock-submit" type="submit">Unlock</button>
+        </form>
+        <button id="locked-logout" class="secondary" type="button">Log out</button>
+      </section>
+
+      <section id="vault-view" class="view vault-view" hidden>
+        <div class="search-box">
+          <span aria-hidden="true">⌕</span>
+          <input id="search" type="search" autocomplete="off" placeholder="Search vault" aria-label="Search vault" />
+        </div>
+        <div class="filter-row">
+          <label class="filter-select-wrap">
+            <span class="filter-icon" aria-hidden="true">🗀</span>
+            <select id="filter-folder" aria-label="Filter by folder"></select>
+          </label>
+          <label class="filter-select-wrap">
+            <span class="filter-icon" aria-hidden="true">☷</span>
+            <select id="filter-type" aria-label="Filter by type">
+              <option value="all">All items</option>
+              <option value="favorites">Favorites</option>
+              <option value="login">Logins</option>
+              <option value="note">Secure notes</option>
+            </select>
+          </label>
+        </div>
+        <p id="vault-context" class="detail vault-context"></p>
+        <div id="item-list" class="item-list" role="list"></div>
+        <p id="empty-state" class="empty" hidden>No matching logins.</p>
+      </section>
+
+      <section id="generator-view" class="view utility-view" hidden>
+        <div class="page-intro">
+          <h2>Password generator</h2>
+          <p class="detail">Generated locally with the browser's cryptographic random source.</p>
+        </div>
+        <div class="generator-output-row">
+          <input id="generator-output" class="generator-output" readonly aria-label="Generated password" />
+          <button id="generator-copy" class="square-button" type="button" title="Copy password" aria-label="Copy generated password">⧉</button>
+        </div>
+        <div class="settings-card">
+          <div class="range-heading">
+            <label for="generator-length">Length</label>
+            <output id="generator-length-value" for="generator-length">22</output>
+          </div>
+          <input id="generator-length" type="range" min="8" max="64" value="22" />
+          <div class="option-grid">
+            <label class="check-label"><input id="generator-uppercase" type="checkbox" checked /> Uppercase</label>
+            <label class="check-label"><input id="generator-lowercase" type="checkbox" checked /> Lowercase</label>
+            <label class="check-label"><input id="generator-numbers" type="checkbox" checked /> Numbers</label>
+            <label class="check-label"><input id="generator-symbols" type="checkbox" checked /> Symbols</label>
+          </div>
+        </div>
+        <button id="generator-refresh" type="button">Generate another</button>
+        <button id="generator-use" class="secondary" type="button">Use in a new login</button>
+      </section>
+
+      <section id="settings-view" class="view utility-view" hidden>
+        <div class="settings-card">
+          <h2>Appearance</h2>
+          <label for="theme-select">Theme</label>
+          <select id="theme-select">
+            <option value="system">Match system</option>
+            <option value="light">Light</option>
+            <option value="dark">Dark</option>
+          </select>
+        </div>
+        <div class="settings-card">
+          <h2>Vault security</h2>
+          <label for="vault-timeout">Lock vault</label>
+          <select id="vault-timeout">
+            <option value="-1">Keep unlocked until logout</option>
+            <option value="0">When browser closes</option>
+            <option value="15">After 15 minutes</option>
+            <option value="60">After 1 hour</option>
+            <option value="240">After 4 hours</option>
+          </select>
+          <p class="detail">“Until logout” encrypts the session for this browser profile, but is less safe on a shared computer.</p>
+          <button id="lock" class="secondary" type="button">Lock now</button>
+        </div>
+        <div class="settings-card">
+          <div class="setting-row">
+            <div>
+              <h2>Website integration</h2>
+              <p class="detail">Autofill suggestions and save prompts.</p>
+            </div>
+            <button id="site-access" class="compact-button" type="button">Enable</button>
+          </div>
+        </div>
+        <div class="settings-card">
+          <h2>Save to vault options</h2>
+          <label class="check-label disabled-option"><input type="checkbox" disabled /> Ask to save and use passkeys <span class="beta-note">Later</span></label>
+          <label class="check-label"><input id="ask-add-login" type="checkbox" /> Ask to add login</label>
+          <label class="check-label"><input id="ask-update-login" type="checkbox" /> Ask to update existing login</label>
+        </div>
+        <div class="settings-card">
+          <h2>Excluded domains</h2>
+          <p class="detail">EvermosVault will not suggest, fill, or save credentials on these domains.</p>
+          <form id="excluded-domain-form" class="inline-field">
+            <input id="excluded-domain" inputmode="url" autocomplete="off" placeholder="example.com" />
+            <button class="small-button" type="submit">Add</button>
+          </form>
+          <div id="excluded-domain-list" class="excluded-domain-list"></div>
+        </div>
+        <div class="settings-card">
+          <h2>Account</h2>
+          <p id="settings-account" class="setting-value"></p>
+          <p id="settings-server" class="detail truncate"></p>
+          <p id="app-version" class="detail"></p>
+          <p class="detail">Inspired by LeanVault.</p>
+          <div class="settings-actions">
+            <button id="sync" class="secondary" type="button">Sync now</button>
+            <button id="logout" class="danger-button" type="button">Log out</button>
+          </div>
+        </div>
+      </section>
+
+      <section id="detail-view" class="view detail-view" hidden>
+        <div>
+          <h2 id="detail-name"></h2>
+          <p id="detail-uri" class="detail truncate"></p>
+        </div>
+        <div id="username-row" class="secret-row">
+          <div><span class="label">Username</span><span id="detail-username" class="secret truncate"></span></div>
+          <button id="copy-username" class="small-button" type="button">Copy</button>
+        </div>
+        <form id="reprompt-form" class="reprompt" hidden>
+          <p class="detail">This item requires your master password before protected fields can be used.</p>
+          <label for="reprompt-password">Master password</label>
+          <input id="reprompt-password" type="password" autocomplete="current-password" required />
+          <button id="reprompt-submit" type="submit">Unlock protected fields</button>
+        </form>
+        <div id="password-row" class="secret-row">
+          <div><span class="label">Password</span><span id="detail-password" class="secret password-mask"></span></div>
+          <div class="button-pair">
+            <button id="reveal-password" class="small-button" type="button">Show</button>
+            <button id="copy-password" class="small-button" type="button">Copy</button>
+          </div>
+        </div>
+        <div id="totp-row" class="secret-row" hidden>
+          <div><span class="label">Authenticator code</span><span id="detail-totp" class="secret"></span></div>
+          <button id="copy-totp" class="small-button" type="button">Copy</button>
+        </div>
+        <div id="notes-row" class="secret-row note-row" hidden>
+          <div><span class="label">Notes</span><p id="detail-notes" class="secret note-text"></p></div>
+          <button id="copy-notes" class="small-button" type="button">Copy</button>
+        </div>
+        <button id="fill-detail" type="button">Fill on this page</button>
+        <button id="edit-login" class="secondary" type="button">Edit</button>
+      </section>
+
+      <section id="editor-view" class="view detail-view" hidden>
+        <h2 id="editor-title">Add login</h2>
+        <form id="editor-form">
+          <label for="login-type">What type of item is this?</label>
+          <select id="login-type">
+            <option value="login">Login</option>
+            <option value="note">Secure note</option>
+            <option value="card" disabled>Card (coming soon)</option>
+            <option value="identity" disabled>Identity (coming soon)</option>
+          </select>
+          <label for="login-name">Name</label>
+          <input id="login-name" maxlength="1000" required />
+          <div id="login-only-fields">
+            <div class="field-grid">
+              <div>
+                <label for="login-username">Username</label>
+                <input id="login-username" maxlength="1000" autocomplete="off" />
+              </div>
+              <div>
+                <label for="login-password">Password</label>
+                <div class="inline-field">
+                  <input id="login-password" type="password" maxlength="10000" autocomplete="off" />
+                  <button id="generate-password" class="square-button" type="button" title="Generate password" aria-label="Generate password">↻</button>
+                  <button id="reveal-editor-password" class="square-button" type="button" title="Show password" aria-label="Show password">👁</button>
+                </div>
+              </div>
+            </div>
+            <label for="login-totp">Authenticator key (TOTP)</label>
+            <div class="inline-field">
+              <input id="login-totp" maxlength="500" autocomplete="off" placeholder="Paste a TOTP secret or otpauth:// URI" />
+              <span id="login-totp-preview" class="totp-preview" hidden></span>
+            </div>
+            <div class="section-heading">
+              <span class="label">Websites</span>
+            </div>
+            <div id="login-uris" class="uri-list"></div>
+            <button id="add-uri" class="link-button" type="button">+ New URI</button>
+          </div>
+          <label for="login-notes">Notes</label>
+          <textarea id="login-notes" maxlength="10000" rows="6"></textarea>
+          <div class="section-heading">
+            <span class="label">Custom fields</span>
+          </div>
+          <div id="login-fields" class="field-list"></div>
+          <button id="add-field" class="link-button" type="button">+ New custom field</button>
+          <label for="login-folder">Folder</label>
+          <select id="login-folder"></select>
+          <div id="login-owner-wrap">
+            <label for="login-organization">Owner</label>
+            <select id="login-organization">
+              <option value="">My vault (personal)</option>
+            </select>
+          </div>
+          <div id="login-collections-wrap" hidden>
+            <div class="section-heading"><span class="label">Collections</span></div>
+            <div id="login-collections" class="collection-list"></div>
+          </div>
+          <label class="check-label"><input id="login-favorite" type="checkbox" /> Favorite</label>
+          <div class="settings-actions">
+            <button id="editor-submit" type="submit">Save</button>
+            <button id="editor-cancel" class="secondary" type="button">Cancel</button>
+          </div>
+        </form>
+      </section>
+
+      <nav id="bottom-nav" class="bottom-nav" aria-label="Main navigation" hidden>
+        <button id="nav-vault" class="nav-button active" type="button"><svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="7.5" cy="7.5" r=".5" fill="currentColor"/><path d="m7.9 7.9 2.7 2.7"/><circle cx="16.5" cy="7.5" r=".5" fill="currentColor"/><path d="m13.4 10.6 2.7-2.7"/><circle cx="7.5" cy="16.5" r=".5" fill="currentColor"/><path d="m7.9 16.1 2.7-2.7"/><circle cx="16.5" cy="16.5" r=".5" fill="currentColor"/><path d="m13.4 13.4 2.7 2.7"/><circle cx="12" cy="12" r="2"/></svg><span>Vault</span></button>
+        <button id="nav-generator" class="nav-button" type="button"><svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16h.01"/><path d="M16 16h.01"/><path d="M3 19a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8.5a.5.5 0 0 0-.769-.422l-4.462 2.844A.5.5 0 0 1 15 10.5v-2a.5.5 0 0 0-.769-.422L9.77 10.922A.5.5 0 0 1 9 10.5V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2z"/><path d="M8 16h.01"/></svg><span>Generator</span></button>
+      </nav>
+
+      <p id="status" class="status" role="status" aria-live="polite"></p>
+    </main>
+    <script type="module" src="index.js"></script>
+  </body>
+</html>

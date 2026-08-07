@@ -42,14 +42,34 @@ Version **1.0.0** is EvermosVault's first public MVP release and provides:
 - Configurable locking: browser close, inactivity timeout, or encrypted device persistence until
   explicit lock/logout.
 
+## Install from a zip
+
+If you already have a built `evermos-vault-extension.zip` (for example, downloaded from a
+teammate or a release artifact), you don't need Node.js or pnpm — just extract and load it:
+
+1. Extract `evermos-vault-extension.zip` to a folder you'll keep around (Chrome loads the
+   extension from this folder every time it starts, so don't delete or move it afterward).
+   The extracted folder should contain `manifest.json` directly inside it (not nested one level
+   deeper) — if `manifest.json` isn't at the top level, open the subfolder that contains it.
+2. Open `chrome://extensions` in Chrome.
+3. Turn on **Developer mode** (top-right toggle).
+4. Click **Load unpacked** and select the extracted folder.
+
+This is the same "Load unpacked" flow described in Chrome's own
+[Hello World extension tutorial](https://developer.chrome.com/docs/extensions/get-started/tutorial/hello-world#load-unpacked).
+
+To update later: extract the new zip over the same folder (or a fresh one), then go to
+`chrome://extensions` and click the reload icon on the EvermosVault card. Confirm the new
+version under EvermosVault **Settings**.
+
 ## Install from source
 
 Requirements: Node.js 22+ and pnpm.
 
 ```sh
-git clone https://github.com/jsjain/vaultwarden-chrome-extension.git
-cd vaultwarden-chrome-extension
-git checkout v1.0.0
+git clone git@github.com:evermos/vault-extension.git
+cd vault-extension
+git checkout release-1.0
 pnpm install
 pnpm verify
 ```

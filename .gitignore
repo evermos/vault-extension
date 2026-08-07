@@ -6,3 +6,4 @@ coverage/
 graphify-out/
 .graphify_*.json
 .graphify_*.txt
+*.zip
