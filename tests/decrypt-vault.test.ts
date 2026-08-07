@@ -44,6 +44,8 @@ describe("vault decryption and matching", () => {
         notes: "notes",
         favorite: true,
         reprompt: false,
+        fields: [],
+        collectionIds: [],
         uris: [{ uri: "https://login.example.com" }],
       },
     ]);
@@ -147,6 +149,8 @@ function loginForUri(uri: string, match?: number): VaultItem {
     password: "secret",
     favorite: false,
     reprompt: false,
+    fields: [],
+    collectionIds: [],
     uris: [{ uri, ...(match === undefined ? {} : { match }) }],
   };
 }

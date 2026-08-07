@@ -30,7 +30,7 @@ import {
   type AccountMetadata,
 } from "../shared/storage";
 import { decryptVault, getVaultItemDetail, listVaultItems, matchesCurrentUrl } from "../vault/decrypt-vault";
-import type { VaultItem, VaultItemDetail, VaultItemSummary } from "../vault/models";
+import type { VaultCollection, VaultFolder, VaultItem, VaultItemDetail, VaultItemSummary, VaultOrganization } from "../vault/models";
 import {
   createEncryptedLogin,
   updateEncryptedLogin,
@@ -42,6 +42,9 @@ import type { BrowserIntegrationOptions } from "../shared/settings";
 export class VaultController {
   private readonly client = new VaultwardenClient();
   private vaultCache: VaultItem[] | null = null;
+  private folderCache: VaultFolder[] = [];
+  private organizationCache: VaultOrganization[] = [];
+  private collectionCache: VaultCollection[] = [];
   private decryptionFailures = 0;
   private readonly repromptAuthorizations = new Map<string, number>();
   private readonly pendingCaptures = new Map<number, PendingCapture>();
@@ -238,6 +241,9 @@ export class VaultController {
       const account = await requireAccount();
       const decrypted = await decryptVault(payload, userKey, account.privateKey);
       this.vaultCache = decrypted.items;
+      this.folderCache = decrypted.folders;
+      this.organizationCache = decrypted.organizations;
+      this.collectionCache = decrypted.collections;
       this.decryptionFailures = decrypted.failures;
       const updated: AccountMetadata = {
         ...account,
@@ -255,7 +261,12 @@ export class VaultController {
 
   async list(request: VaultListRequest): Promise<VaultItemSummary[]> {
     const items = await this.requireVault();
-    return listVaultItems(items, request.query, request.currentUrl);
+    return listVaultItems(items, request.query, request.currentUrl, request.scope);
+  }
+
+  async folders(): Promise<{ folders: VaultFolder[]; organizations: VaultOrganization[]; collections: VaultCollection[] }> {
+    await this.requireVault();
+    return { folders: this.folderCache, organizations: this.organizationCache, collections: this.collectionCache };
   }
 
   async detail(id: string, currentUrl?: string): Promise<VaultItemDetail> {
@@ -339,7 +350,7 @@ export class VaultController {
     username: string,
     password: string,
     options: BrowserIntegrationOptions,
-  ): Promise<({ id: string; action: "save" | "update" } & LoginWriteInput) | null> {
+  ): Promise<SitePrompt | null> {
     const matches = (await this.requireVault()).filter((item) => matchesCurrentUrl(item, url));
     if (matches.some((item) => item.username === username && item.password === password)) return null;
     const update = matches.find(
@@ -394,7 +405,7 @@ export class VaultController {
       name: pending.name,
       username: pending.username,
       password: pending.password,
-      uri: pending.url,
+      uris: [{ uri: pending.url }],
     };
     if (pending.updateId) await this.updateLogin(pending.updateId, input);
     else await this.createLogin(input);
@@ -468,6 +479,9 @@ export class VaultController {
     }
     const decrypted = await decryptVault(payload, userKey, account.privateKey);
     this.vaultCache = decrypted.items;
+    this.folderCache = decrypted.folders;
+    this.organizationCache = decrypted.organizations;
+    this.collectionCache = decrypted.collections;
     this.decryptionFailures = decrypted.failures;
     if (account.itemCount !== decrypted.items.length) {
       await writeAccountMetadata({ ...account, itemCount: decrypted.items.length });
@@ -485,6 +499,9 @@ export class VaultController {
       }
     }
     this.vaultCache = null;
+    this.folderCache = [];
+    this.organizationCache = [];
+    this.collectionCache = [];
     this.decryptionFailures = 0;
     this.repromptAuthorizations.clear();
     this.pendingCaptures.clear();
@@ -529,6 +546,15 @@ export class VaultController {
     await writeAuthSession(updated);
     return updated;
   }
+}
+
+export interface SitePrompt {
+  id: string;
+  action: "save" | "update";
+  name: string;
+  username: string;
+  password: string;
+  uri: string;
 }
 
 interface PendingCapture {

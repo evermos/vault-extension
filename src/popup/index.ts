@@ -1,5 +1,6 @@
 import { normalizeServerEnvironment } from "../shared/environment";
 import { generatePassword } from "../crypto/password-generator";
+import { generateTotp } from "../crypto/totp";
 import type {
   ExtensionRequest,
   ExtensionResponse,
@@ -9,12 +10,18 @@ import type {
 import {
   DEFAULT_BROWSER_INTEGRATION_OPTIONS,
   DEFAULT_GENERATOR_OPTIONS,
+  isTheme,
   isVaultTimeoutMinutes,
+  readTheme,
+  writeTheme,
   type BrowserIntegrationOptions,
   type StoredGeneratorOptions,
+  type Theme,
   type VaultTimeoutMinutes,
 } from "../shared/settings";
-import type { VaultItemDetail, VaultItemSummary } from "../vault/models";
+import type { VaultCollection, VaultFolder, VaultItemDetail, VaultItemSummary, VaultOrganization } from "../vault/models";
+import type { VaultScope } from "../vault/decrypt-vault";
+import type { LoginWriteField, LoginWriteUri } from "../vault/encrypt-login";
 
 const views = {
   setup: element<HTMLElement>("setup-view"),
@@ -58,6 +65,8 @@ const unlockPassword = element<HTMLInputElement>("unlock-password");
 const unlockSubmit = element<HTMLButtonElement>("unlock-submit");
 const lockedAccount = element<HTMLParagraphElement>("locked-account");
 const search = element<HTMLInputElement>("search");
+const filterFolder = element<HTMLSelectElement>("filter-folder");
+const filterType = element<HTMLSelectElement>("filter-type");
 const itemList = element<HTMLDivElement>("item-list");
 const emptyState = element<HTMLParagraphElement>("empty-state");
 const vaultContext = element<HTMLParagraphElement>("vault-context");
@@ -77,11 +86,20 @@ const editorTitle = element<HTMLHeadingElement>("editor-title");
 const loginName = element<HTMLInputElement>("login-name");
 const loginUsername = element<HTMLInputElement>("login-username");
 const loginPassword = element<HTMLInputElement>("login-password");
-const loginUri = element<HTMLInputElement>("login-uri");
+const revealEditorPassword = element<HTMLButtonElement>("reveal-editor-password");
+const loginTotp = element<HTMLInputElement>("login-totp");
+const loginTotpPreview = element<HTMLSpanElement>("login-totp-preview");
+const loginUris = element<HTMLDivElement>("login-uris");
+const addUriButton = element<HTMLButtonElement>("add-uri");
 const loginNotes = element<HTMLTextAreaElement>("login-notes");
+const loginFields = element<HTMLDivElement>("login-fields");
+const addFieldButton = element<HTMLButtonElement>("add-field");
+const loginFolder = element<HTMLSelectElement>("login-folder");
 const loginFavorite = element<HTMLInputElement>("login-favorite");
 const editorSubmit = element<HTMLButtonElement>("editor-submit");
+const editorCancel = element<HTMLButtonElement>("editor-cancel");
 const editLogin = element<HTMLButtonElement>("edit-login");
+const themeSelect = element<HTMLSelectElement>("theme-select");
 const siteAccess = element<HTMLButtonElement>("site-access");
 const vaultTimeout = element<HTMLSelectElement>("vault-timeout");
 const settingsAccount = element<HTMLParagraphElement>("settings-account");
@@ -109,6 +127,11 @@ let browserOptions: BrowserIntegrationOptions = { ...DEFAULT_BROWSER_INTEGRATION
 let generatorOptions: StoredGeneratorOptions = { ...DEFAULT_GENERATOR_OPTIONS };
 let totalItems = 0;
 let currentView: keyof typeof views = "setup";
+let folders: VaultFolder[] = [];
+let organizations: VaultOrganization[] = [];
+let collections: VaultCollection[] = [];
+let foldersLoaded = false;
+let totpPreviewTimer: ReturnType<typeof setInterval> | null = null;
 
 void initialize().catch(showError);
 
@@ -206,13 +229,46 @@ element("reveal-password").addEventListener("click", () => {
   element<HTMLButtonElement>("reveal-password").textContent = hidden ? "Show" : "Hide";
 });
 search.addEventListener("input", () => void loadItems());
+filterFolder.addEventListener("change", () => void loadItems());
+filterType.addEventListener("change", () => void loadItems());
+themeSelect.addEventListener("change", () => void applyTheme(themeSelect.value as Theme));
+editorCancel.addEventListener("click", () => headerBack.click());
+revealEditorPassword.addEventListener("click", () => {
+  const hidden = loginPassword.type === "password";
+  loginPassword.type = hidden ? "text" : "password";
+  revealEditorPassword.textContent = hidden ? "🙈" : "👁";
+});
+loginTotp.addEventListener("input", () => void refreshTotpPreview());
+addUriButton.addEventListener("click", () => {
+  loginUris.append(createUriRow({ uri: "" }));
+});
+addFieldButton.addEventListener("click", () => {
+  loginFields.append(createFieldRow({ name: "", value: "", hidden: false }));
+});
 
 async function initialize(): Promise<void> {
   appVersion.textContent = `LeanVault ${chrome.runtime.getManifest().version}`;
   currentUrl = await activeTabUrl();
+  const theme = await readTheme();
+  themeSelect.value = theme;
+  applyThemeAttribute(theme);
   await refreshSettings();
   refreshGeneratedPassword();
   await refreshState();
+}
+
+function applyThemeAttribute(theme: Theme): void {
+  if (theme === "system") {
+    delete document.documentElement.dataset.theme;
+  } else {
+    document.documentElement.dataset.theme = theme;
+  }
+}
+
+async function applyTheme(themeInput: string): Promise<void> {
+  const theme = isTheme(themeInput) ? themeInput : "system";
+  applyThemeAttribute(theme);
+  await writeTheme(theme);
 }
 
 async function refreshSettings(): Promise<void> {
@@ -488,17 +544,84 @@ async function unlock(): Promise<void> {
 
 async function loadItems(): Promise<void> {
   try {
+    if (!foldersLoaded) {
+      await loadFolders();
+    }
     const data = await request({
       type: "vault.list",
       query: search.value,
       ...(currentUrl ? { currentUrl } : {}),
+      scope: parseFolderFilter(filterFolder.value),
     });
     if (data.type !== "items") {
       throw new Error("The background worker returned an invalid vault list.");
     }
-    renderItems(data.items);
+    const items = filterType.value === "favorites" ? data.items.filter((item) => item.favorite) : data.items;
+    renderItems(items);
   } catch (error) {
     showError(error);
+  }
+}
+
+function parseFolderFilter(value: string): VaultScope {
+  if (value === "private") return { kind: "private" };
+  if (value === "nofolder") return { kind: "folder", folderId: null };
+  if (value.startsWith("folder:")) return { kind: "folder", folderId: value.slice("folder:".length) };
+  if (value.startsWith("org:")) return { kind: "organization", organizationId: value.slice("org:".length) };
+  if (value.startsWith("collection:")) return { kind: "collection", collectionId: value.slice("collection:".length) };
+  return { kind: "all" };
+}
+
+async function loadFolders(): Promise<void> {
+  const data = await request({ type: "vault.folders" });
+  if (data.type !== "folders") {
+    throw new Error("The background worker returned an invalid folder list.");
+  }
+  folders = data.folders;
+  organizations = data.organizations;
+  collections = data.collections;
+  foldersLoaded = true;
+  renderFolderFilterOptions();
+  renderEditorFolderOptions();
+}
+
+function renderFolderFilterOptions(): void {
+  const previous = filterFolder.value;
+  filterFolder.replaceChildren();
+  filterFolder.append(new Option("All items", "all"));
+  const folderGroup = document.createElement("optgroup");
+  folderGroup.label = "Folders";
+  for (const folder of folders) {
+    folderGroup.append(new Option(folder.name, `folder:${folder.id}`));
+  }
+  folderGroup.append(new Option("No folder", "nofolder"));
+  filterFolder.append(folderGroup);
+  if (organizations.length > 0) {
+    const orgGroup = document.createElement("optgroup");
+    orgGroup.label = "Organizations";
+    for (const organization of organizations) {
+      orgGroup.append(new Option(organization.name, `org:${organization.id}`));
+      for (const collection of collections.filter((entry) => entry.organizationId === organization.id)) {
+        orgGroup.append(new Option(`  ${collection.name}`, `collection:${collection.id}`));
+      }
+    }
+    filterFolder.append(orgGroup);
+    filterFolder.append(new Option("Private (no organization)", "private"));
+  }
+  if ([...filterFolder.options].some((option) => option.value === previous)) {
+    filterFolder.value = previous;
+  }
+}
+
+function renderEditorFolderOptions(): void {
+  const previous = loginFolder.value;
+  loginFolder.replaceChildren();
+  loginFolder.append(new Option("No folder", ""));
+  for (const folder of folders) {
+    loginFolder.append(new Option(folder.name, folder.id));
+  }
+  if ([...loginFolder.options].some((option) => option.value === previous)) {
+    loginFolder.value = previous;
   }
 }
 
@@ -754,11 +877,143 @@ function openEditor(item?: VaultItemDetail): void {
   loginName.value = item?.name ?? suggestedSiteName();
   loginUsername.value = item?.username ?? "";
   loginPassword.value = item?.password ?? "";
-  loginUri.value = item?.uri ?? editableCurrentUrl();
+  loginPassword.type = "password";
+  revealEditorPassword.textContent = "👁";
+  loginTotp.value = item?.totp ?? "";
   loginNotes.value = item?.notes ?? "";
   loginFavorite.checked = item?.favorite ?? false;
+  renderEditorFolderOptions();
+  loginFolder.value = item?.folderId ?? "";
+  loginUris.replaceChildren();
+  const uris = item?.uris.length ? item.uris : [{ uri: editableCurrentUrl() }];
+  for (const uri of uris) {
+    loginUris.append(createUriRow(uri));
+  }
+  loginFields.replaceChildren();
+  for (const field of item?.fields ?? []) {
+    loginFields.append(createFieldRow(field));
+  }
   showView("editor");
   loginName.focus();
+  void refreshTotpPreview();
+}
+
+function createUriRow(uri: LoginWriteUri): HTMLElement {
+  const row = document.createElement("div");
+  row.className = "uri-row";
+  const top = document.createElement("div");
+  top.className = "uri-row-top";
+  const input = document.createElement("input");
+  input.type = "url";
+  input.maxLength = 8_192;
+  input.placeholder = "https://example.com";
+  input.value = uri.uri;
+  const remove = document.createElement("button");
+  remove.type = "button";
+  remove.className = "square-button remove-row-button";
+  remove.textContent = "✕";
+  remove.title = "Remove website";
+  remove.setAttribute("aria-label", "Remove website");
+  remove.addEventListener("click", () => row.remove());
+  top.append(input, remove);
+  const bottom = document.createElement("div");
+  bottom.className = "uri-row-bottom";
+  const matchSelect = document.createElement("select");
+  for (const [value, label] of URI_MATCH_OPTIONS) {
+    matchSelect.append(new Option(label, value));
+  }
+  matchSelect.value = uri.match === undefined ? "" : String(uri.match);
+  bottom.append(matchSelect);
+  row.append(top, bottom);
+  return row;
+}
+
+function createFieldRow(field: LoginWriteField): HTMLElement {
+  const row = document.createElement("div");
+  row.className = "field-row";
+  const top = document.createElement("div");
+  top.className = "field-row-top";
+  const nameInput = document.createElement("input");
+  nameInput.placeholder = "Field name";
+  nameInput.maxLength = 1_000;
+  nameInput.value = field.name;
+  const valueInput = document.createElement("input");
+  valueInput.type = field.hidden ? "password" : "text";
+  valueInput.placeholder = "Value";
+  valueInput.maxLength = 10_000;
+  valueInput.value = field.value;
+  top.append(nameInput, valueInput);
+  const bottom = document.createElement("div");
+  bottom.className = "field-row-bottom";
+  const typeSelect = document.createElement("select");
+  typeSelect.append(new Option("Text", "text"), new Option("Hidden", "hidden"));
+  typeSelect.value = field.hidden ? "hidden" : "text";
+  typeSelect.addEventListener("change", () => {
+    valueInput.type = typeSelect.value === "hidden" ? "password" : "text";
+  });
+  const remove = document.createElement("button");
+  remove.type = "button";
+  remove.className = "square-button remove-row-button";
+  remove.textContent = "✕";
+  remove.title = "Remove field";
+  remove.setAttribute("aria-label", "Remove field");
+  remove.addEventListener("click", () => row.remove());
+  bottom.append(typeSelect, remove);
+  row.append(top, bottom);
+  return row;
+}
+
+const URI_MATCH_OPTIONS: Array<[string, string]> = [
+  ["", "Default match detection"],
+  ["0", "Base domain"],
+  ["1", "Host"],
+  ["2", "Starts with"],
+  ["3", "Exact"],
+  ["4", "Regular expression"],
+  ["5", "Never"],
+];
+
+async function refreshTotpPreview(): Promise<void> {
+  if (totpPreviewTimer) {
+    clearInterval(totpPreviewTimer);
+    totpPreviewTimer = null;
+  }
+  const seed = loginTotp.value.trim();
+  if (!seed) {
+    loginTotpPreview.hidden = true;
+    return;
+  }
+  const update = async () => {
+    try {
+      const result = await generateTotp(seed);
+      loginTotpPreview.hidden = false;
+      loginTotpPreview.textContent = `${result.code} · ${result.remaining}s`;
+    } catch {
+      loginTotpPreview.hidden = true;
+      if (totpPreviewTimer) {
+        clearInterval(totpPreviewTimer);
+        totpPreviewTimer = null;
+      }
+    }
+  };
+  await update();
+  totpPreviewTimer = setInterval(() => void update(), 1_000);
+}
+
+function collectUris(): LoginWriteUri[] {
+  return [...loginUris.querySelectorAll<HTMLDivElement>(".uri-row")].map((row) => {
+    const input = row.querySelector<HTMLInputElement>(".uri-row-top input")!;
+    const select = row.querySelector<HTMLSelectElement>(".uri-row-bottom select")!;
+    return { uri: input.value, ...(select.value ? { match: Number(select.value) } : {}) };
+  });
+}
+
+function collectFields(): LoginWriteField[] {
+  return [...loginFields.querySelectorAll<HTMLDivElement>(".field-row")].map((row) => {
+    const [nameInput, valueInput] = row.querySelectorAll<HTMLInputElement>(".field-row-top input");
+    const typeSelect = row.querySelector<HTMLSelectElement>(".field-row-bottom select")!;
+    return { name: nameInput!.value, value: valueInput!.value, hidden: typeSelect.value === "hidden" };
+  });
 }
 
 async function saveEditor(): Promise<void> {
@@ -769,9 +1024,12 @@ async function saveEditor(): Promise<void> {
       name: loginName.value,
       username: loginUsername.value,
       password: loginPassword.value,
-      uri: loginUri.value,
+      ...(loginTotp.value.trim() ? { totp: loginTotp.value.trim() } : {}),
+      uris: collectUris(),
       notes: loginNotes.value,
       favorite: loginFavorite.checked,
+      folderId: loginFolder.value || null,
+      fields: collectFields(),
     };
     const id = editingId;
     const data = await request(id ? { type: "vault.update", id, login } : { type: "vault.create", login });
@@ -779,13 +1037,17 @@ async function saveEditor(): Promise<void> {
     editorForm.reset();
     editingId = null;
     selectedItem = null;
+    if (totpPreviewTimer) {
+      clearInterval(totpPreviewTimer);
+      totpPreviewTimer = null;
+    }
     showView("vault");
     await loadItems();
     showStatus(id ? "Login updated." : "Login added.", "success");
   } catch (error) {
     showError(error);
   } finally {
-    setBusy(editorSubmit, false, "Save login");
+    setBusy(editorSubmit, false, "Save");
   }
 }
 
@@ -928,6 +1190,7 @@ async function syncVault(): Promise<void> {
     if (data.type !== "sync") {
       throw new Error("The background worker returned an invalid sync response.");
     }
+    foldersLoaded = false;
     await refreshState();
     showStatus(`Synced ${data.itemCount} logins.`, "success");
   } catch (error) {
@@ -939,6 +1202,7 @@ async function lock(): Promise<void> {
   try {
     await request({ type: "auth.lock" });
     selectedItem = null;
+    foldersLoaded = false;
     await refreshState();
   } catch (error) {
     showError(error);
@@ -949,6 +1213,7 @@ async function logout(): Promise<void> {
   try {
     await request({ type: "auth.logout" });
     selectedItem = null;
+    foldersLoaded = false;
     masterPassword.value = "";
     unlockPassword.value = "";
     await refreshState();

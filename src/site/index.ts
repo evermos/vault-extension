@@ -274,7 +274,7 @@ function renderSavePrompt(prompt: SitePrompt): void {
     const save = root.querySelector<HTMLButtonElement>(".save")!;
     save.disabled = true;
     save.textContent = "Saving…";
-    const login: LoginWriteInput = { name: name.value, username: username.value, password: password.value, uri: uri.value };
+    const login: LoginWriteInput = { name: name.value, username: username.value, password: password.value, uris: [{ uri: uri.value }] };
     void request({ type: "site.save", promptId: prompt.id, login }).then(() => {
       dismissed = true;
       dismissActiveSavePrompt = null;

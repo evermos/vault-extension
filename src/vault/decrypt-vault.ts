@@ -5,12 +5,31 @@ import {
   decryptSymmetricString,
   sha256Base64,
 } from "../crypto/bitwarden-crypto";
-import type { VaultItem, VaultItemDetail, VaultItemSummary, VaultUri } from "./models";
+import type {
+  VaultCollection,
+  VaultField,
+  VaultFolder,
+  VaultItem,
+  VaultItemDetail,
+  VaultItemSummary,
+  VaultOrganization,
+  VaultUri,
+} from "./models";
 
 export interface VaultDecryptionResult {
   items: VaultItem[];
   failures: number;
+  folders: VaultFolder[];
+  organizations: VaultOrganization[];
+  collections: VaultCollection[];
 }
+
+export type VaultScope =
+  | { kind: "all" }
+  | { kind: "private" }
+  | { kind: "folder"; folderId: string | null }
+  | { kind: "organization"; organizationId: string }
+  | { kind: "collection"; collectionId: string };
 
 export async function decryptVault(
   sync: SyncResponse,
@@ -51,19 +70,102 @@ export async function decryptVault(
     }
     return left.name.localeCompare(right.name, undefined, { sensitivity: "base" });
   });
+
+  const folders = await decryptFolders(sync, userKey);
+  const organizations = decryptOrganizations(profile);
+  const collections = await decryptCollections(sync, orgKeys);
+
   for (const organizationKey of orgKeys.values()) {
     organizationKey.fill(0);
   }
-  return { items, failures };
+  return { items, failures, folders, organizations, collections };
+}
+
+export function matchesVaultScope(item: VaultItem, scope: VaultScope): boolean {
+  switch (scope.kind) {
+    case "all":
+      return true;
+    case "private":
+      return item.organizationId === undefined;
+    case "folder":
+      return scope.folderId === null ? item.folderId === undefined : item.folderId === scope.folderId;
+    case "organization":
+      return item.organizationId === scope.organizationId;
+    case "collection":
+      return item.collectionIds.includes(scope.collectionId);
+  }
+}
+
+async function decryptFolders(sync: SyncResponse, userKey: Uint8Array): Promise<VaultFolder[]> {
+  const raw = sync.Folders ?? sync.folders;
+  const rawFolders = Array.isArray(raw) ? raw : [];
+  const folders: VaultFolder[] = [];
+  for (const entry of rawFolders) {
+    try {
+      const folder = record(entry);
+      if (!folder) continue;
+      const id = requiredString(folder, "Id", "id");
+      const name = await decryptRequiredString(folder, userKey, "Name", "name");
+      folders.push({ id, name });
+    } catch {
+      // A damaged folder name does not make the rest of the vault unusable.
+    }
+  }
+  return folders.sort((left, right) => left.name.localeCompare(right.name, undefined, { sensitivity: "base" }));
+}
+
+function decryptOrganizations(profile: Record<string, unknown> | undefined): VaultOrganization[] {
+  if (!profile) return [];
+  const organizationsNew = value(profile, "OrganizationsNew", "organizationsNew");
+  const organizationsLegacy = value(profile, "Organizations", "organizations");
+  const organizationsValue = Array.isArray(organizationsNew) && organizationsNew.length > 0
+    ? organizationsNew
+    : organizationsLegacy;
+  if (!Array.isArray(organizationsValue)) return [];
+  const organizations: VaultOrganization[] = [];
+  for (const raw of organizationsValue) {
+    const organization = record(raw);
+    if (!organization) continue;
+    const id = string(organization, "Id", "id");
+    const name = string(organization, "Name", "name");
+    if (id && name) organizations.push({ id, name });
+  }
+  return organizations.sort((left, right) => left.name.localeCompare(right.name, undefined, { sensitivity: "base" }));
+}
+
+async function decryptCollections(
+  sync: SyncResponse,
+  orgKeys: Map<string, Uint8Array>,
+): Promise<VaultCollection[]> {
+  const raw = sync.Collections ?? sync.collections;
+  const rawCollections = Array.isArray(raw) ? raw : [];
+  const collections: VaultCollection[] = [];
+  for (const entry of rawCollections) {
+    try {
+      const collection = record(entry);
+      if (!collection) continue;
+      const id = requiredString(collection, "Id", "id");
+      const organizationId = requiredString(collection, "OrganizationId", "organizationId");
+      const key = orgKeys.get(organizationId);
+      if (!key) continue;
+      const name = await decryptRequiredString(collection, key, "Name", "name");
+      collections.push({ id, name, organizationId });
+    } catch {
+      // A damaged collection name does not make the rest of the vault unusable.
+    }
+  }
+  return collections.sort((left, right) => left.name.localeCompare(right.name, undefined, { sensitivity: "base" }));
 }
 
 export function listVaultItems(
   items: VaultItem[],
   queryInput: string,
   currentUrl?: string,
+  scope: VaultScope = { kind: "all" },
 ): VaultItemSummary[] {
   const query = queryInput.trim().toLocaleLowerCase();
   return items
+    .filter((item) => matchesVaultScope(item, scope))
     .map((item) => ({ item, matched: currentUrl ? matchesCurrentUrl(item, currentUrl) : false }))
     .filter(({ item, matched }) => {
       if (!query) {
@@ -85,6 +187,9 @@ export function listVaultItems(
       requiresReprompt: item.reprompt,
       editable: item.organizationId === undefined,
       matched,
+      collectionIds: item.collectionIds,
+      ...(item.folderId === undefined ? {} : { folderId: item.folderId }),
+      ...(item.organizationId === undefined ? {} : { organizationId: item.organizationId }),
       ...(item.uris[0] ? { uri: item.uris[0].uri } : {}),
     }));
 }
@@ -106,8 +211,13 @@ export function getVaultItemDetail(
     requiresReprompt: item.reprompt,
     matched: currentUrl ? matchesCurrentUrl(item, currentUrl) : false,
     uris: item.uris,
+    fields: protectedItem ? [] : item.fields,
     editable: item.organizationId === undefined,
+    collectionIds: item.collectionIds,
+    ...(item.folderId === undefined ? {} : { folderId: item.folderId }),
+    ...(item.organizationId === undefined ? {} : { organizationId: item.organizationId }),
     ...(item.uris[0] ? { uri: item.uris[0].uri } : {}),
+    ...(protectedItem || item.totp === undefined ? {} : { totp: item.totp }),
     ...(protectedItem || item.notes === undefined ? {} : { notes: item.notes }),
   };
 }
@@ -182,6 +292,9 @@ async function decryptLoginCipher(
       : undefined;
     const notes = await decryptOptionalString(cipher, itemKey, "Notes", "notes");
     const uris = await decryptUris(login, itemKey, Boolean(encryptedItemKey));
+    const fields = await decryptFields(cipher, itemKey);
+    const folderId = string(cipher, "FolderId", "folderId");
+    const collectionIds = stringArray(cipher, "CollectionIds", "collectionIds");
 
     return {
       id,
@@ -191,7 +304,10 @@ async function decryptLoginCipher(
       favorite: boolean(cipher, "Favorite", "favorite"),
       reprompt: number(cipher, "Reprompt", "reprompt") === 1,
       uris,
+      fields,
+      collectionIds,
       ...(organizationId === undefined ? {} : { organizationId }),
+      ...(folderId === undefined ? {} : { folderId }),
       ...(totp === undefined ? {} : { totp }),
       ...(notes === undefined ? {} : { notes }),
     };
@@ -200,6 +316,30 @@ async function decryptLoginCipher(
       itemKey.fill(0);
     }
   }
+}
+
+async function decryptFields(cipher: Record<string, unknown>, key: Uint8Array): Promise<VaultField[]> {
+  const rawFields = value(cipher, "Fields", "fields");
+  if (!Array.isArray(rawFields)) {
+    return [];
+  }
+  const fields: VaultField[] = [];
+  for (const raw of rawFields) {
+    try {
+      const entry = record(raw);
+      if (!entry) continue;
+      const fieldType = number(entry, "Type", "type") ?? 0;
+      if (fieldType !== 0 && fieldType !== 1) {
+        continue;
+      }
+      const name = await decryptOptionalString(entry, key, "Name", "name");
+      const fieldValue = await decryptOptionalString(entry, key, "Value", "value");
+      fields.push({ name: name ?? "", value: fieldValue ?? "", hidden: fieldType === 1 });
+    } catch {
+      // A damaged custom field does not make the rest of the item unusable.
+    }
+  }
+  return fields;
 }
 
 async function decryptUris(
@@ -353,4 +493,9 @@ function number(source: Record<string, unknown>, pascal: string, camel: string):
 
 function boolean(source: Record<string, unknown>, pascal: string, camel: string): boolean {
   return value(source, pascal, camel) === true;
+}
+
+function stringArray(source: Record<string, unknown>, pascal: string, camel: string): string[] {
+  const result = value(source, pascal, camel);
+  return Array.isArray(result) ? result.filter((entry): entry is string => typeof entry === "string") : [];
 }

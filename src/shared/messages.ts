@@ -1,6 +1,7 @@
 import type { ServerSnapshot } from "./storage-types";
-import type { VaultItemDetail, VaultItemSummary } from "../vault/models";
+import type { VaultCollection, VaultFolder, VaultItemDetail, VaultItemSummary, VaultOrganization } from "../vault/models";
 import type { LoginWriteInput } from "../vault/encrypt-login";
+import type { VaultScope } from "../vault/decrypt-vault";
 import {
   isBrowserIntegrationOptions,
   isGeneratorOptions,
@@ -46,6 +47,7 @@ export interface VaultListRequest {
   type: "vault.list";
   query: string;
   currentUrl?: string;
+  scope?: VaultScope;
 }
 
 export type ExtensionRequest =
@@ -58,6 +60,7 @@ export type ExtensionRequest =
   | { type: "auth.logout" }
   | { type: "vault.sync" }
   | VaultListRequest
+  | { type: "vault.folders" }
   | { type: "vault.get"; id: string; currentUrl?: string }
   | { type: "vault.authorize"; id: string; masterPassword: string }
   | { type: "vault.totp"; id: string }
@@ -95,6 +98,7 @@ export type ResponseData =
   | { type: "done" }
   | { type: "sync"; itemCount: number; failures: number }
   | { type: "items"; items: VaultItemSummary[] }
+  | { type: "folders"; folders: VaultFolder[]; organizations: VaultOrganization[]; collections: VaultCollection[] }
   | { type: "item"; item: VaultItemDetail }
   | { type: "totp"; code: string; period: number; remaining: number }
   | { type: "fill"; username: boolean; password: boolean }
@@ -110,7 +114,14 @@ export type ResponseData =
   | { type: "generatedPassword"; password: string }
   | {
       type: "sitePrompt";
-      prompt: ({ id: string; action: "save" | "update" } & LoginWriteInput) | null;
+      prompt: {
+        id: string;
+        action: "save" | "update";
+        name: string;
+        username: string;
+        password: string;
+        uri: string;
+      } | null;
     };
 
 export type ExtensionResponse = { ok: true; data: ResponseData } | { ok: false; error: string };
@@ -125,6 +136,7 @@ export function isExtensionRequest(value: unknown): value is ExtensionRequest {
     case "auth.lock":
     case "auth.logout":
     case "vault.sync":
+    case "vault.folders":
       return true;
     case "server.check":
       return boundedString(request.baseUrl, 2_048);
@@ -150,7 +162,8 @@ export function isExtensionRequest(value: unknown): value is ExtensionRequest {
       return (
         typeof request.query === "string" &&
         request.query.length <= 200 &&
-        optionalString(request.currentUrl, 8_192)
+        optionalString(request.currentUrl, 8_192) &&
+        (request.scope === undefined || isVaultScope(request.scope))
       );
     case "vault.get":
       return boundedString(request.id, 128) && optionalString(request.currentUrl, 8_192);
@@ -202,10 +215,51 @@ function validLogin(value: unknown): value is LoginWriteInput {
     boundedString(login.name, 1_000) &&
     optionalString(login.username, 1_000) &&
     optionalString(login.password, 10_000) &&
-    optionalString(login.uri, 8_192) &&
+    optionalString(login.totp, 500) &&
     optionalString(login.notes, 10_000) &&
-    (login.favorite === undefined || typeof login.favorite === "boolean")
+    (login.favorite === undefined || typeof login.favorite === "boolean") &&
+    (login.folderId === undefined || login.folderId === null || boundedString(login.folderId, 128)) &&
+    Array.isArray(login.uris) &&
+    login.uris.length <= 20 &&
+    login.uris.every(isLoginUri) &&
+    (login.fields === undefined || (Array.isArray(login.fields) && login.fields.length <= 100 && login.fields.every(isLoginField)))
   );
+}
+
+function isLoginUri(value: unknown): boolean {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+  const uri = value as Record<string, unknown>;
+  return optionalString(uri.uri, 8_192) && optionalInteger(uri.match);
+}
+
+function isLoginField(value: unknown): boolean {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+  const field = value as Record<string, unknown>;
+  return (
+    typeof field.name === "string" &&
+    field.name.length <= 1_000 &&
+    typeof field.value === "string" &&
+    field.value.length <= 10_000 &&
+    typeof field.hidden === "boolean"
+  );
+}
+
+function isVaultScope(value: unknown): value is VaultScope {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+  const scope = value as Record<string, unknown>;
+  switch (scope.kind) {
+    case "all":
+    case "private":
+      return true;
+    case "folder":
+      return scope.folderId === null || boundedString(scope.folderId, 128);
+    case "organization":
+      return boundedString(scope.organizationId, 128);
+    case "collection":
+      return boundedString(scope.collectionId, 128);
+    default:
+      return false;
+  }
 }
 
 function boundedString(value: unknown, maximum: number): value is string {

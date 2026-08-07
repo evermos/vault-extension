@@ -85,6 +85,8 @@ async function dispatch(request: ExtensionRequest, sender: chrome.runtime.Messag
       return { type: "sync", ...(await controller.sync()) };
     case "vault.list":
       return { type: "items", items: await controller.list(request) };
+    case "vault.folders":
+      return { type: "folders", ...(await controller.folders()) };
     case "vault.get":
       return { type: "item", item: await controller.detail(request.id, request.currentUrl) };
     case "vault.authorize":

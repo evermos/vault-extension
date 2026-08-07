@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { decryptSymmetricBytes, decryptSymmetricString, encryptSymmetricString, sha256Base64 } from "../src/crypto/bitwarden-crypto";
+import { decryptSymmetricBytes, decryptSymmetricString, sha256Base64 } from "../src/crypto/bitwarden-crypto";
 import { createEncryptedLogin, updateEncryptedLogin } from "../src/vault/encrypt-login";
 
 describe("encrypted login writes", () => {
@@ -11,7 +11,7 @@ describe("encrypted login writes", () => {
         name: "Example",
         username: "person@example.com",
         password: "secret",
-        uri: "https://example.com/login",
+        uris: [{ uri: "https://example.com/login" }],
         notes: "personal",
         favorite: true,
       },
@@ -34,20 +34,27 @@ describe("encrypted login writes", () => {
   it("preserves protected login metadata while updating editable fields", async () => {
     const userKey = crypto.getRandomValues(new Uint8Array(64));
     const original = await createEncryptedLogin(
-      { name: "Old", username: "old", password: "old-pass", uri: "https://old.example" },
+      { name: "Old", username: "old", password: "old-pass", uris: [{ uri: "https://old.example" }] },
       userKey,
     );
     const itemKey = await decryptSymmetricBytes(original.key as string, userKey);
-    const totp = await encryptSymmetricString("otpauth://totp/test?secret=ABC", itemKey);
-    const raw = { ...original, Id: "cipher-id", RevisionDate: "2026-08-01T00:00:00Z", Login: { ...(original.login as object), Totp: totp } };
+    const raw = { ...original, Id: "cipher-id", RevisionDate: "2026-08-01T00:00:00Z" };
     const updated = await updateEncryptedLogin(
       raw,
-      { name: "New", username: "new", password: "new-pass", uri: "https://new.example" },
+      {
+        name: "New",
+        username: "new",
+        password: "new-pass",
+        totp: "otpauth://totp/test?secret=ABC",
+        uris: [{ uri: "https://new.example" }],
+      },
       userKey,
     );
     const login = updated.login as Record<string, unknown>;
 
-    expect(login.totp).toBe(totp);
+    await expect(decryptSymmetricString(login.totp as string, itemKey)).resolves.toBe(
+      "otpauth://totp/test?secret=ABC",
+    );
     expect(updated.lastKnownRevisionDate).toBe("2026-08-01T00:00:00Z");
     await expect(decryptSymmetricString(updated.name as string, itemKey)).resolves.toBe("New");
     await expect(decryptSymmetricString(login.password as string, itemKey)).resolves.toBe("new-pass");
@@ -58,7 +65,7 @@ describe("encrypted login writes", () => {
     await expect(
       updateEncryptedLogin(
         { organizationId: "org" },
-        { name: "No", username: "", password: "", uri: "" },
+        { name: "No", username: "", password: "", uris: [] },
         userKey,
       ),
     ).rejects.toThrow(/organization-owned/);

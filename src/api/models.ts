@@ -44,9 +44,11 @@ export interface SyncResponse {
   };
   Ciphers?: unknown;
   Folders?: unknown;
+  Collections?: unknown;
   profile?: SyncResponse["Profile"];
   ciphers?: unknown;
   folders?: unknown;
+  collections?: unknown;
 }
 
 export interface RefreshResult {

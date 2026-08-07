@@ -90,6 +90,19 @@
           <span aria-hidden="true">⌕</span>
           <input id="search" type="search" autocomplete="off" placeholder="Search vault" aria-label="Search vault" />
         </div>
+        <div class="filter-row">
+          <label class="filter-select-wrap">
+            <span class="filter-icon" aria-hidden="true">🗀</span>
+            <select id="filter-folder" aria-label="Filter by folder"></select>
+          </label>
+          <label class="filter-select-wrap">
+            <span class="filter-icon" aria-hidden="true">☷</span>
+            <select id="filter-type" aria-label="Filter by type">
+              <option value="all">All items</option>
+              <option value="favorites">Favorites</option>
+            </select>
+          </label>
+        </div>
         <p id="vault-context" class="detail vault-context"></p>
         <div id="item-list" class="item-list" role="list"></div>
         <p id="empty-state" class="empty" hidden>No matching logins.</p>
@@ -122,6 +135,15 @@
       </section>
 
       <section id="settings-view" class="view utility-view" hidden>
+        <div class="settings-card">
+          <h2>Appearance</h2>
+          <label for="theme-select">Theme</label>
+          <select id="theme-select">
+            <option value="system">Match system</option>
+            <option value="light">Light</option>
+            <option value="dark">Dark</option>
+          </select>
+        </div>
         <div class="settings-card">
           <h2>Vault security</h2>
           <label for="vault-timeout">Lock vault</label>
@@ -204,21 +226,53 @@
       <section id="editor-view" class="view detail-view" hidden>
         <h2 id="editor-title">Add login</h2>
         <form id="editor-form">
+          <label for="login-type">What type of item is this?</label>
+          <select id="login-type">
+            <option value="login">Login</option>
+            <option value="card" disabled>Card (coming soon)</option>
+            <option value="identity" disabled>Identity (coming soon)</option>
+            <option value="note" disabled>Secure note (coming soon)</option>
+          </select>
           <label for="login-name">Name</label>
           <input id="login-name" maxlength="1000" required />
-          <label for="login-username">Username</label>
-          <input id="login-username" maxlength="1000" autocomplete="off" />
-          <label for="login-password">Password</label>
-          <div class="inline-field">
-            <input id="login-password" type="text" maxlength="10000" autocomplete="off" />
-            <button id="generate-password" class="small-button" type="button">Generate</button>
+          <div class="field-grid">
+            <div>
+              <label for="login-username">Username</label>
+              <input id="login-username" maxlength="1000" autocomplete="off" />
+            </div>
+            <div>
+              <label for="login-password">Password</label>
+              <div class="inline-field">
+                <input id="login-password" type="password" maxlength="10000" autocomplete="off" />
+                <button id="generate-password" class="square-button" type="button" title="Generate password" aria-label="Generate password">↻</button>
+                <button id="reveal-editor-password" class="square-button" type="button" title="Show password" aria-label="Show password">👁</button>
+              </div>
+            </div>
           </div>
-          <label for="login-uri">Website</label>
-          <input id="login-uri" type="url" maxlength="8192" placeholder="https://example.com" />
+          <label for="login-totp">Authenticator key (TOTP)</label>
+          <div class="inline-field">
+            <input id="login-totp" maxlength="500" autocomplete="off" placeholder="Paste a TOTP secret or otpauth:// URI" />
+            <span id="login-totp-preview" class="totp-preview" hidden></span>
+          </div>
+          <div class="section-heading">
+            <span class="label">Websites</span>
+          </div>
+          <div id="login-uris" class="uri-list"></div>
+          <button id="add-uri" class="link-button" type="button">+ New URI</button>
           <label for="login-notes">Notes</label>
           <textarea id="login-notes" maxlength="10000" rows="3"></textarea>
+          <div class="section-heading">
+            <span class="label">Custom fields</span>
+          </div>
+          <div id="login-fields" class="field-list"></div>
+          <button id="add-field" class="link-button" type="button">+ New custom field</button>
+          <label for="login-folder">Folder</label>
+          <select id="login-folder"></select>
           <label class="check-label"><input id="login-favorite" type="checkbox" /> Favorite</label>
-          <button id="editor-submit" type="submit">Save login</button>
+          <div class="settings-actions">
+            <button id="editor-submit" type="submit">Save</button>
+            <button id="editor-cancel" class="secondary" type="button">Cancel</button>
+          </div>
         </form>
       </section>
 

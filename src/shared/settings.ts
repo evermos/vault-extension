@@ -1,3 +1,24 @@
+export const THEME_OPTIONS = ["system", "light", "dark"] as const;
+
+export type Theme = (typeof THEME_OPTIONS)[number];
+
+const THEME_KEY = "leanvault.theme";
+const DEFAULT_THEME: Theme = "system";
+
+export function isTheme(value: unknown): value is Theme {
+  return THEME_OPTIONS.some((theme) => theme === value);
+}
+
+export async function readTheme(): Promise<Theme> {
+  const value = await chrome.storage.local.get(THEME_KEY);
+  const theme = value[THEME_KEY];
+  return isTheme(theme) ? theme : DEFAULT_THEME;
+}
+
+export async function writeTheme(theme: Theme): Promise<void> {
+  await chrome.storage.local.set({ [THEME_KEY]: theme });
+}
+
 export const VAULT_TIMEOUT_OPTIONS = [-1, 0, 15, 60, 240] as const;
 
 export type VaultTimeoutMinutes = (typeof VAULT_TIMEOUT_OPTIONS)[number];

@@ -5,13 +5,27 @@ import {
   sha256Base64,
 } from "../crypto/bitwarden-crypto";
 
+export interface LoginWriteUri {
+  uri: string;
+  match?: number;
+}
+
+export interface LoginWriteField {
+  name: string;
+  value: string;
+  hidden: boolean;
+}
+
 export interface LoginWriteInput {
   name: string;
   username: string;
   password: string;
-  uri: string;
+  totp?: string;
+  uris: LoginWriteUri[];
   notes?: string;
   favorite?: boolean;
+  folderId?: string | null;
+  fields?: LoginWriteField[];
 }
 
 export async function createEncryptedLogin(
@@ -23,14 +37,14 @@ export async function createEncryptedLogin(
   try {
     return {
       type: 1,
-      folderId: null,
+      folderId: clean.folderId,
       organizationId: null,
       key: await encryptSymmetricBytes(itemKey, userKey),
       name: await encryptSymmetricString(clean.name, itemKey),
       notes: clean.notes ? await encryptSymmetricString(clean.notes, itemKey) : null,
       favorite: clean.favorite,
       reprompt: 0,
-      fields: [],
+      fields: await encryptedFields(clean.fields, itemKey),
       passwordHistory: [],
       login: await encryptedLogin(clean, itemKey),
     };
@@ -54,21 +68,20 @@ export async function updateEncryptedLogin(
     const rawLogin = recordProperty(rawCipher, "Login", "login") ?? {};
     return {
       type: numberProperty(rawCipher, "Type", "type") ?? 1,
-      folderId: property(rawCipher, "FolderId", "folderId") ?? null,
+      folderId: clean.folderId,
       organizationId: null,
       key: encryptedKey ?? null,
       name: await encryptSymmetricString(clean.name, itemKey),
       notes: clean.notes ? await encryptSymmetricString(clean.notes, itemKey) : null,
       favorite: clean.favorite,
       reprompt: numberProperty(rawCipher, "Reprompt", "reprompt") ?? 0,
-      fields: property(rawCipher, "Fields", "fields") ?? [],
+      fields: await encryptedFields(clean.fields, itemKey),
       passwordHistory: property(rawCipher, "PasswordHistory", "passwordHistory") ?? [],
       attachments: property(rawCipher, "Attachments", "attachments") ?? null,
       lastKnownRevisionDate: property(rawCipher, "RevisionDate", "revisionDate") ?? null,
       login: {
         ...rawLogin,
         ...(await encryptedLogin(clean, itemKey)),
-        totp: property(rawLogin, "Totp", "totp") ?? null,
         fido2Credentials: property(rawLogin, "Fido2Credentials", "fido2Credentials") ?? [],
         autofillOnPageLoad: property(rawLogin, "AutofillOnPageLoad", "autofillOnPageLoad") ?? null,
         passwordRevisionDate: property(rawLogin, "PasswordRevisionDate", "passwordRevisionDate") ?? null,
@@ -81,43 +94,81 @@ export async function updateEncryptedLogin(
   }
 }
 
-async function encryptedLogin(input: Required<LoginWriteInput>, key: Uint8Array) {
-  const uris = input.uri
-    ? [
-        {
-          uri: await encryptSymmetricString(input.uri, key),
-          match: null,
-          uriChecksum: await encryptSymmetricString(await sha256Base64(input.uri), key),
-        },
-      ]
-    : [];
+async function encryptedLogin(input: CleanLoginInput, key: Uint8Array) {
+  const uris = [];
+  for (const entry of input.uris) {
+    uris.push({
+      uri: await encryptSymmetricString(entry.uri, key),
+      match: entry.match ?? null,
+      uriChecksum: await encryptSymmetricString(await sha256Base64(entry.uri), key),
+    });
+  }
   return {
     username: input.username ? await encryptSymmetricString(input.username, key) : null,
     password: input.password ? await encryptSymmetricString(input.password, key) : null,
     passwordRevisionDate: null,
-    totp: null,
+    totp: input.totp ? await encryptSymmetricString(input.totp, key) : null,
     uris,
     autofillOnPageLoad: null,
     fido2Credentials: [],
   };
 }
 
-function validateLoginInput(input: LoginWriteInput): Required<LoginWriteInput> {
+async function encryptedFields(fields: LoginWriteField[], key: Uint8Array) {
+  const encrypted = [];
+  for (const field of fields) {
+    encrypted.push({
+      name: field.name ? await encryptSymmetricString(field.name, key) : null,
+      value: field.value ? await encryptSymmetricString(field.value, key) : null,
+      type: field.hidden ? 1 : 0,
+    });
+  }
+  return encrypted;
+}
+
+interface CleanLoginInput {
+  name: string;
+  username: string;
+  password: string;
+  totp?: string;
+  uris: LoginWriteUri[];
+  notes: string;
+  favorite: boolean;
+  folderId: string | null;
+  fields: LoginWriteField[];
+}
+
+function validateLoginInput(input: LoginWriteInput): CleanLoginInput {
   const name = input.name.trim();
   const username = input.username.trim();
   const password = input.password;
+  const totp = input.totp?.trim();
   const notes = (input.notes ?? "").trim();
-  const uri = normalizeUri(input.uri);
+  const uris = input.uris.map(normalizeLoginUri).filter((entry) => entry.uri);
+  const fields = (input.fields ?? [])
+    .map((field) => ({ name: field.name.trim(), value: field.value, hidden: field.hidden }))
+    .filter((field) => field.name || field.value);
   if (!name || name.length > 1_000) throw new Error("Enter a login name up to 1,000 characters.");
   if (username.length > 1_000) throw new Error("Username is too long.");
   if (password.length > 10_000) throw new Error("Password is too long.");
+  if (totp && totp.length > 500) throw new Error("Authenticator key is too long.");
   if (notes.length > 10_000) throw new Error("Notes are too long.");
-  return { name, username, password, uri, notes, favorite: input.favorite === true };
+  return {
+    name,
+    username,
+    password,
+    ...(totp ? { totp } : {}),
+    uris,
+    notes,
+    favorite: input.favorite === true,
+    folderId: input.folderId ?? null,
+    fields,
+  };
 }
 
-function normalizeUri(value: string): string {
-  const trimmed = value.trim();
-  if (!trimmed) return "";
+function normalizeLoginUri(input: LoginWriteUri): LoginWriteUri {
+  const trimmed = input.uri.trim();
+  if (!trimmed) return { uri: "" };
   const candidate = trimmed.includes("://") ? trimmed : `https://${trimmed}`;
   let parsed: URL;
   try {
@@ -128,7 +179,7 @@ function normalizeUri(value: string): string {
   if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
     throw new Error("Website URLs must use HTTPS or HTTP.");
   }
-  return parsed.href;
+  return { uri: parsed.href, ...(input.match === undefined ? {} : { match: input.match }) };
 }
 
 function property(source: Record<string, unknown>, pascal: string, camel: string): unknown {
