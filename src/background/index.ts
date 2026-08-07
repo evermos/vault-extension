@@ -102,6 +102,12 @@ async function dispatch(request: ExtensionRequest, sender: chrome.runtime.Messag
     case "vault.update":
       await controller.updateLogin(request.id, request.login);
       return { type: "done" };
+    case "note.create":
+      await controller.createNote(request.note);
+      return { type: "done" };
+    case "note.update":
+      await controller.updateNote(request.id, request.note);
+      return { type: "done" };
     case "settings.get":
       return currentSettings();
     case "settings.siteIntegration":

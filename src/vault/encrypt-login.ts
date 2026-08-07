@@ -3,17 +3,25 @@ import {
   encryptSymmetricString,
   sha256Base64,
 } from "../crypto/bitwarden-crypto";
+import {
+  cleanWriteFields,
+  encryptedFields,
+  numberProperty,
+  property,
+  recordProperty,
+  stringProperty,
+  type WriteField,
+} from "./cipher-payload";
+import type { OrganizationKey } from "./models";
+
+export type { OrganizationKey } from "./models";
 
 export interface LoginWriteUri {
   uri: string;
   match?: number;
 }
 
-export interface LoginWriteField {
-  name: string;
-  value: string;
-  hidden: boolean;
-}
+export type LoginWriteField = WriteField;
 
 export interface LoginWriteInput {
   name: string;
@@ -27,11 +35,6 @@ export interface LoginWriteInput {
   fields?: LoginWriteField[];
   organizationId?: string | null;
   collectionIds?: string[];
-}
-
-export interface OrganizationKey {
-  organizationId: string;
-  key: Uint8Array;
 }
 
 export async function createEncryptedLogin(
@@ -120,18 +123,6 @@ async function encryptedLogin(input: CleanLoginInput, key: Uint8Array) {
   };
 }
 
-async function encryptedFields(fields: LoginWriteField[], key: Uint8Array) {
-  const encrypted = [];
-  for (const field of fields) {
-    encrypted.push({
-      name: field.name ? await encryptSymmetricString(field.name, key) : null,
-      value: field.value ? await encryptSymmetricString(field.value, key) : null,
-      type: field.hidden ? 1 : 0,
-    });
-  }
-  return encrypted;
-}
-
 interface CleanLoginInput {
   name: string;
   username: string;
@@ -151,9 +142,7 @@ function validateLoginInput(input: LoginWriteInput): CleanLoginInput {
   const totp = input.totp?.trim();
   const notes = (input.notes ?? "").trim();
   const uris = input.uris.map(normalizeLoginUri).filter((entry) => entry.uri);
-  const fields = (input.fields ?? [])
-    .map((field) => ({ name: field.name.trim(), value: field.value, hidden: field.hidden }))
-    .filter((field) => field.name || field.value);
+  const fields = cleanWriteFields(input.fields);
   if (!name || name.length > 1_000) throw new Error("Enter a login name up to 1,000 characters.");
   if (username.length > 1_000) throw new Error("Username is too long.");
   if (password.length > 10_000) throw new Error("Password is too long.");
@@ -186,22 +175,4 @@ function normalizeLoginUri(input: LoginWriteUri): LoginWriteUri {
     throw new Error("Website URLs must use HTTPS or HTTP.");
   }
   return { uri: parsed.href, ...(input.match === undefined ? {} : { match: input.match }) };
-}
-
-function property(source: Record<string, unknown>, pascal: string, camel: string): unknown {
-  return source[pascal] ?? source[camel];
-}
-function stringProperty(source: Record<string, unknown>, pascal: string, camel: string) {
-  const value = property(source, pascal, camel);
-  return typeof value === "string" ? value : undefined;
-}
-function numberProperty(source: Record<string, unknown>, pascal: string, camel: string) {
-  const value = property(source, pascal, camel);
-  return typeof value === "number" ? value : undefined;
-}
-function recordProperty(source: Record<string, unknown>, pascal: string, camel: string) {
-  const value = property(source, pascal, camel);
-  return typeof value === "object" && value !== null && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : undefined;
 }

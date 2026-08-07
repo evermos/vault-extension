@@ -38,6 +38,7 @@ describe("vault decryption and matching", () => {
     expect(items).toEqual([
       {
         id: "cipher-1",
+        type: "login",
         name: "Example",
         username: "alice@example.com",
         password: "hunter2",
@@ -144,6 +145,7 @@ describe("vault decryption and matching", () => {
 function loginForUri(uri: string, match?: number): VaultItem {
   return {
     id: "uri-match-test",
+    type: "login",
     name: "URI match test",
     username: "alice@example.com",
     password: "secret",

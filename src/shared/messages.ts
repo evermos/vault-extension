@@ -1,6 +1,7 @@
 import type { ServerSnapshot } from "./storage-types";
 import type { VaultCollection, VaultFolder, VaultItemDetail, VaultItemSummary, VaultOrganization } from "../vault/models";
 import type { LoginWriteInput } from "../vault/encrypt-login";
+import type { NoteWriteInput } from "../vault/encrypt-note";
 import type { VaultScope } from "../vault/decrypt-vault";
 import {
   isBrowserIntegrationOptions,
@@ -67,6 +68,8 @@ export type ExtensionRequest =
   | { type: "vault.fill"; id: string }
   | { type: "vault.create"; login: LoginWriteInput }
   | { type: "vault.update"; id: string; login: LoginWriteInput }
+  | { type: "note.create"; note: NoteWriteInput }
+  | { type: "note.update"; id: string; note: NoteWriteInput }
   | { type: "settings.get" }
   | { type: "settings.siteIntegration"; enabled: boolean }
   | { type: "settings.vaultTimeout"; minutes: VaultTimeoutMinutes }
@@ -176,6 +179,10 @@ export function isExtensionRequest(value: unknown): value is ExtensionRequest {
       return validLogin(request.login);
     case "vault.update":
       return boundedString(request.id, 128) && validLogin(request.login);
+    case "note.create":
+      return validNote(request.note);
+    case "note.update":
+      return boundedString(request.id, 128) && validNote(request.note);
     case "settings.get":
     case "site.pendingPrompt":
       return true;
@@ -228,6 +235,23 @@ function validLogin(value: unknown): value is LoginWriteInput {
       (Array.isArray(login.collectionIds) &&
         login.collectionIds.length <= 100 &&
         login.collectionIds.every((id) => boundedString(id, 128))))
+  );
+}
+
+function validNote(value: unknown): value is NoteWriteInput {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+  const note = value as Record<string, unknown>;
+  return (
+    boundedString(note.name, 1_000) &&
+    optionalString(note.notes, 10_000) &&
+    (note.favorite === undefined || typeof note.favorite === "boolean") &&
+    (note.folderId === undefined || note.folderId === null || boundedString(note.folderId, 128)) &&
+    (note.fields === undefined || (Array.isArray(note.fields) && note.fields.length <= 100 && note.fields.every(isLoginField))) &&
+    (note.organizationId === undefined || note.organizationId === null || boundedString(note.organizationId, 128)) &&
+    (note.collectionIds === undefined ||
+      (Array.isArray(note.collectionIds) &&
+        note.collectionIds.length <= 100 &&
+        note.collectionIds.every((id) => boundedString(id, 128))))
   );
 }
 

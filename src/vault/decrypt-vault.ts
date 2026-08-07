@@ -50,7 +50,12 @@ export async function decryptVault(
   for (const raw of rawCiphers) {
     try {
       const cipher = record(raw);
-      if (!cipher || number(cipher, "Type", "type") !== 1 || value(cipher, "DeletedDate", "deletedDate")) {
+      const cipherType = cipher ? number(cipher, "Type", "type") : undefined;
+      if (
+        !cipher ||
+        (cipherType !== 1 && cipherType !== 2) ||
+        value(cipher, "DeletedDate", "deletedDate")
+      ) {
         continue;
       }
       const organizationId = string(cipher, "OrganizationId", "organizationId");
@@ -59,7 +64,11 @@ export async function decryptVault(
         failures += 1;
         continue;
       }
-      items.push(await decryptLoginCipher(cipher, baseKey, organizationId));
+      items.push(
+        cipherType === 1
+          ? await decryptLoginCipher(cipher, baseKey, organizationId)
+          : await decryptNoteCipher(cipher, baseKey, organizationId),
+      );
     } catch {
       failures += 1;
     }
@@ -173,12 +182,14 @@ export function listVaultItems(
         matched ||
         item.name.toLocaleLowerCase().includes(query) ||
         item.username.toLocaleLowerCase().includes(query) ||
+        (item.notes?.toLocaleLowerCase().includes(query) ?? false) ||
         item.uris.some((uri) => uri.uri.toLocaleLowerCase().includes(query))
       );
     })
     .sort((left, right) => Number(right.matched) - Number(left.matched))
     .map(({ item, matched }) => ({
       id: item.id,
+      type: item.type,
       name: item.name,
       username: item.username,
       favorite: item.favorite,
@@ -200,6 +211,7 @@ export function getVaultItemDetail(
   const protectedItem = item.reprompt && !repromptSatisfied;
   return {
     id: item.id,
+    type: item.type,
     name: item.name,
     username: item.username,
     password: protectedItem ? "" : item.password,
@@ -296,6 +308,7 @@ async function decryptLoginCipher(
 
     return {
       id,
+      type: "login",
       name,
       username: username ?? "",
       password: password ?? "",
@@ -307,6 +320,48 @@ async function decryptLoginCipher(
       ...(organizationId === undefined ? {} : { organizationId }),
       ...(folderId === undefined ? {} : { folderId }),
       ...(totp === undefined ? {} : { totp }),
+      ...(notes === undefined ? {} : { notes }),
+    };
+  } finally {
+    if (encryptedItemKey) {
+      itemKey.fill(0);
+    }
+  }
+}
+
+async function decryptNoteCipher(
+  cipher: Record<string, unknown>,
+  baseKey: Uint8Array,
+  organizationId?: string,
+): Promise<VaultItem> {
+  const encryptedItemKey = string(cipher, "Key", "key");
+  const itemKey = encryptedItemKey
+    ? await decryptSymmetricBytes(encryptedItemKey, baseKey)
+    : baseKey;
+  try {
+    if (itemKey.length !== 64) {
+      throw new Error("A cipher key has an invalid length.");
+    }
+    const id = requiredString(cipher, "Id", "id");
+    const name = await decryptRequiredString(cipher, itemKey, "Name", "name");
+    const notes = await decryptOptionalString(cipher, itemKey, "Notes", "notes");
+    const fields = await decryptFields(cipher, itemKey);
+    const folderId = string(cipher, "FolderId", "folderId");
+    const collectionIds = stringArray(cipher, "CollectionIds", "collectionIds");
+
+    return {
+      id,
+      type: "note",
+      name,
+      username: "",
+      password: "",
+      favorite: boolean(cipher, "Favorite", "favorite"),
+      reprompt: number(cipher, "Reprompt", "reprompt") === 1,
+      uris: [],
+      fields,
+      collectionIds,
+      ...(organizationId === undefined ? {} : { organizationId }),
+      ...(folderId === undefined ? {} : { folderId }),
       ...(notes === undefined ? {} : { notes }),
     };
   } finally {

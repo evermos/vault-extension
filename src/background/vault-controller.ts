@@ -36,6 +36,11 @@ import {
   updateEncryptedLogin,
   type LoginWriteInput,
 } from "../vault/encrypt-login";
+import {
+  createEncryptedNote,
+  updateEncryptedNote,
+  type NoteWriteInput,
+} from "../vault/encrypt-note";
 import { fillActiveTab } from "./fill";
 import type { BrowserIntegrationOptions } from "../shared/settings";
 
@@ -296,16 +301,7 @@ export class VaultController {
   }
 
   async createLogin(input: LoginWriteInput): Promise<void> {
-    await this.requireVault();
-    const organizationId = input.organizationId ?? undefined;
-    const organizationKey = organizationId ? this.organizationKeyCache.get(organizationId) : undefined;
-    if (organizationId && !organizationKey) {
-      throw new Error("This organization's key is not available. Sync the vault and try again.");
-    }
-    const collectionIds = organizationId ? (input.collectionIds ?? []) : [];
-    if (organizationId && collectionIds.length === 0) {
-      throw new Error("Choose at least one collection for an organization login.");
-    }
+    const { organizationId, organizationKey, collectionIds } = await this.resolveOrganizationWrite(input, "login");
     const session = await this.refreshSessionIfNeeded(await requireSession());
     const userKey = requireUserKey(session.userKey);
     try {
@@ -314,11 +310,7 @@ export class VaultController {
         userKey,
         organizationId && organizationKey ? { organizationId, key: organizationKey } : undefined,
       );
-      if (organizationId) {
-        await this.client.createOrganizationCipher(session.baseUrl, session.accessToken, payload, collectionIds);
-      } else {
-        await this.client.createCipher(session.baseUrl, session.accessToken, payload);
-      }
+      await this.submitNewCipher(session.baseUrl, session.accessToken, payload, organizationId, collectionIds);
       await this.sync(userKey);
     } finally {
       wipe(userKey);
@@ -327,6 +319,9 @@ export class VaultController {
 
   async updateLogin(id: string, input: LoginWriteInput): Promise<void> {
     const item = await this.findItem(id);
+    if (item.type !== "login") {
+      throw new Error("This item is not a login.");
+    }
     if (item.organizationId) {
       throw new Error("Editing organization-owned logins is not supported in this MVP.");
     }
@@ -342,6 +337,80 @@ export class VaultController {
       await this.sync(userKey);
     } finally {
       wipe(userKey);
+    }
+  }
+
+  async createNote(input: NoteWriteInput): Promise<void> {
+    const { organizationId, organizationKey, collectionIds } = await this.resolveOrganizationWrite(
+      input,
+      "secure note",
+    );
+    const session = await this.refreshSessionIfNeeded(await requireSession());
+    const userKey = requireUserKey(session.userKey);
+    try {
+      const payload = await createEncryptedNote(
+        input,
+        userKey,
+        organizationId && organizationKey ? { organizationId, key: organizationKey } : undefined,
+      );
+      await this.submitNewCipher(session.baseUrl, session.accessToken, payload, organizationId, collectionIds);
+      await this.sync(userKey);
+    } finally {
+      wipe(userKey);
+    }
+  }
+
+  async updateNote(id: string, input: NoteWriteInput): Promise<void> {
+    const item = await this.findItem(id);
+    if (item.type !== "note") {
+      throw new Error("This item is not a secure note.");
+    }
+    if (item.organizationId) {
+      throw new Error("Editing organization-owned secure notes is not supported in this MVP.");
+    }
+    if (item.reprompt && !this.isRepromptAuthorized(item)) {
+      throw new Error("Confirm the master password for this protected secure note before editing it.");
+    }
+    const session = await this.refreshSessionIfNeeded(await requireSession());
+    const userKey = requireUserKey(session.userKey);
+    try {
+      const raw = await this.client.getCipher(session.baseUrl, session.accessToken, id);
+      const payload = await updateEncryptedNote(raw, input, userKey);
+      await this.client.updateCipher(session.baseUrl, session.accessToken, id, payload);
+      await this.sync(userKey);
+    } finally {
+      wipe(userKey);
+    }
+  }
+
+  private async resolveOrganizationWrite(
+    input: { organizationId?: string | null; collectionIds?: string[] },
+    noun: string,
+  ) {
+    await this.requireVault();
+    const organizationId = input.organizationId ?? undefined;
+    const organizationKey = organizationId ? this.organizationKeyCache.get(organizationId) : undefined;
+    if (organizationId && !organizationKey) {
+      throw new Error("This organization's key is not available. Sync the vault and try again.");
+    }
+    const collectionIds = organizationId ? (input.collectionIds ?? []) : [];
+    if (organizationId && collectionIds.length === 0) {
+      throw new Error(`Choose at least one collection for an organization ${noun}.`);
+    }
+    return { organizationId, organizationKey, collectionIds };
+  }
+
+  private async submitNewCipher(
+    baseUrl: string,
+    accessToken: string,
+    payload: Record<string, unknown>,
+    organizationId: string | undefined,
+    collectionIds: string[],
+  ): Promise<void> {
+    if (organizationId) {
+      await this.client.createOrganizationCipher(baseUrl, accessToken, payload, collectionIds);
+    } else {
+      await this.client.createCipher(baseUrl, accessToken, payload);
     }
   }
 

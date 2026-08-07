@@ -1,3 +1,5 @@
+export type VaultItemType = "login" | "note";
+
 export interface VaultUri {
   uri: string;
   match?: number;
@@ -9,8 +11,14 @@ export interface VaultField {
   hidden: boolean;
 }
 
+export interface OrganizationKey {
+  organizationId: string;
+  key: Uint8Array;
+}
+
 export interface VaultItem {
   id: string;
+  type: VaultItemType;
   name: string;
   username: string;
   password: string;
@@ -43,6 +51,7 @@ export interface VaultCollection {
 
 export interface VaultItemSummary {
   id: string;
+  type: VaultItemType;
   name: string;
   username: string;
   favorite: boolean;

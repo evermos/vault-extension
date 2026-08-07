@@ -100,6 +100,8 @@
             <select id="filter-type" aria-label="Filter by type">
               <option value="all">All items</option>
               <option value="favorites">Favorites</option>
+              <option value="login">Logins</option>
+              <option value="note">Secure notes</option>
             </select>
           </label>
         </div>
@@ -199,12 +201,12 @@
           <h2 id="detail-name"></h2>
           <p id="detail-uri" class="detail truncate"></p>
         </div>
-        <div class="secret-row">
+        <div id="username-row" class="secret-row">
           <div><span class="label">Username</span><span id="detail-username" class="secret truncate"></span></div>
           <button id="copy-username" class="small-button" type="button">Copy</button>
         </div>
         <form id="reprompt-form" class="reprompt" hidden>
-          <p class="detail">This login requires your master password before protected fields can be used.</p>
+          <p class="detail">This item requires your master password before protected fields can be used.</p>
           <label for="reprompt-password">Master password</label>
           <input id="reprompt-password" type="password" autocomplete="current-password" required />
           <button id="reprompt-submit" type="submit">Unlock protected fields</button>
@@ -220,8 +222,12 @@
           <div><span class="label">Authenticator code</span><span id="detail-totp" class="secret"></span></div>
           <button id="copy-totp" class="small-button" type="button">Copy</button>
         </div>
+        <div id="notes-row" class="secret-row note-row" hidden>
+          <div><span class="label">Notes</span><p id="detail-notes" class="secret note-text"></p></div>
+          <button id="copy-notes" class="small-button" type="button">Copy</button>
+        </div>
         <button id="fill-detail" type="button">Fill on this page</button>
-        <button id="edit-login" class="secondary" type="button">Edit login</button>
+        <button id="edit-login" class="secondary" type="button">Edit</button>
       </section>
 
       <section id="editor-view" class="view detail-view" hidden>
@@ -230,38 +236,40 @@
           <label for="login-type">What type of item is this?</label>
           <select id="login-type">
             <option value="login">Login</option>
+            <option value="note">Secure note</option>
             <option value="card" disabled>Card (coming soon)</option>
             <option value="identity" disabled>Identity (coming soon)</option>
-            <option value="note" disabled>Secure note (coming soon)</option>
           </select>
           <label for="login-name">Name</label>
           <input id="login-name" maxlength="1000" required />
-          <div class="field-grid">
-            <div>
-              <label for="login-username">Username</label>
-              <input id="login-username" maxlength="1000" autocomplete="off" />
-            </div>
-            <div>
-              <label for="login-password">Password</label>
-              <div class="inline-field">
-                <input id="login-password" type="password" maxlength="10000" autocomplete="off" />
-                <button id="generate-password" class="square-button" type="button" title="Generate password" aria-label="Generate password">↻</button>
-                <button id="reveal-editor-password" class="square-button" type="button" title="Show password" aria-label="Show password">👁</button>
+          <div id="login-only-fields">
+            <div class="field-grid">
+              <div>
+                <label for="login-username">Username</label>
+                <input id="login-username" maxlength="1000" autocomplete="off" />
+              </div>
+              <div>
+                <label for="login-password">Password</label>
+                <div class="inline-field">
+                  <input id="login-password" type="password" maxlength="10000" autocomplete="off" />
+                  <button id="generate-password" class="square-button" type="button" title="Generate password" aria-label="Generate password">↻</button>
+                  <button id="reveal-editor-password" class="square-button" type="button" title="Show password" aria-label="Show password">👁</button>
+                </div>
               </div>
             </div>
+            <label for="login-totp">Authenticator key (TOTP)</label>
+            <div class="inline-field">
+              <input id="login-totp" maxlength="500" autocomplete="off" placeholder="Paste a TOTP secret or otpauth:// URI" />
+              <span id="login-totp-preview" class="totp-preview" hidden></span>
+            </div>
+            <div class="section-heading">
+              <span class="label">Websites</span>
+            </div>
+            <div id="login-uris" class="uri-list"></div>
+            <button id="add-uri" class="link-button" type="button">+ New URI</button>
           </div>
-          <label for="login-totp">Authenticator key (TOTP)</label>
-          <div class="inline-field">
-            <input id="login-totp" maxlength="500" autocomplete="off" placeholder="Paste a TOTP secret or otpauth:// URI" />
-            <span id="login-totp-preview" class="totp-preview" hidden></span>
-          </div>
-          <div class="section-heading">
-            <span class="label">Websites</span>
-          </div>
-          <div id="login-uris" class="uri-list"></div>
-          <button id="add-uri" class="link-button" type="button">+ New URI</button>
           <label for="login-notes">Notes</label>
-          <textarea id="login-notes" maxlength="10000" rows="3"></textarea>
+          <textarea id="login-notes" maxlength="10000" rows="6"></textarea>
           <div class="section-heading">
             <span class="label">Custom fields</span>
           </div>

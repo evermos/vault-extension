@@ -72,17 +72,22 @@ const emptyState = element<HTMLParagraphElement>("empty-state");
 const vaultContext = element<HTMLParagraphElement>("vault-context");
 const detailName = element<HTMLHeadingElement>("detail-name");
 const detailUri = element<HTMLParagraphElement>("detail-uri");
+const usernameRow = element<HTMLDivElement>("username-row");
 const detailUsername = element<HTMLSpanElement>("detail-username");
 const detailPassword = element<HTMLSpanElement>("detail-password");
 const detailTotp = element<HTMLSpanElement>("detail-totp");
 const totpRow = element<HTMLDivElement>("totp-row");
 const passwordRow = element<HTMLDivElement>("password-row");
+const notesRow = element<HTMLDivElement>("notes-row");
+const detailNotes = element<HTMLParagraphElement>("detail-notes");
 const fillDetail = element<HTMLButtonElement>("fill-detail");
 const repromptForm = element<HTMLFormElement>("reprompt-form");
 const repromptPassword = element<HTMLInputElement>("reprompt-password");
 const repromptSubmit = element<HTMLButtonElement>("reprompt-submit");
 const editorForm = element<HTMLFormElement>("editor-form");
 const editorTitle = element<HTMLHeadingElement>("editor-title");
+const loginType = element<HTMLSelectElement>("login-type");
+const loginOnlyFields = element<HTMLDivElement>("login-only-fields");
 const loginName = element<HTMLInputElement>("login-name");
 const loginUsername = element<HTMLInputElement>("login-username");
 const loginPassword = element<HTMLInputElement>("login-password");
@@ -226,6 +231,9 @@ element("copy-password").addEventListener("click", () =>
   selectedItem && void copySecret(selectedItem.password, "Password copied."),
 );
 element("copy-totp").addEventListener("click", () => void copyTotp());
+element("copy-notes").addEventListener("click", () =>
+  selectedItem?.notes && void copySecret(selectedItem.notes, "Notes copied."),
+);
 twoFactorProvider.addEventListener("change", updateTwoFactorControls);
 sendEmailCode.addEventListener("click", () => void requestEmailCode());
 element("reveal-password").addEventListener("click", () => {
@@ -250,6 +258,7 @@ addFieldButton.addEventListener("click", () => {
   loginFields.append(createFieldRow({ name: "", value: "", hidden: false }));
 });
 loginOrganization.addEventListener("change", () => renderCollectionOptions());
+loginType.addEventListener("change", () => applyEditorTypeVisibility());
 
 async function initialize(): Promise<void> {
   appVersion.textContent = `EvermosVault ${chrome.runtime.getManifest().version}`;
@@ -561,7 +570,12 @@ async function loadItems(): Promise<void> {
     if (data.type !== "items") {
       throw new Error("The background worker returned an invalid vault list.");
     }
-    const items = filterType.value === "favorites" ? data.items.filter((item) => item.favorite) : data.items;
+    const items =
+      filterType.value === "favorites"
+        ? data.items.filter((item) => item.favorite)
+        : filterType.value === "login" || filterType.value === "note"
+          ? data.items.filter((item) => item.type === filterType.value)
+          : data.items;
     renderItems(items);
   } catch (error) {
     showError(error);
@@ -723,10 +737,11 @@ function createItemRow(item: VaultItemSummary): HTMLElement {
   row.className = "item";
   row.setAttribute("role", "listitem");
 
+  const isNote = item.type === "note";
   const icon = document.createElement("span");
   icon.className = "item-icon";
-  icon.textContent = item.name.trim().charAt(0).toLocaleUpperCase() || "•";
-  const favicon = siteFavicon(item.uri);
+  icon.textContent = isNote ? "🗒" : item.name.trim().charAt(0).toLocaleUpperCase() || "•";
+  const favicon = isNote ? null : siteFavicon(item.uri);
   if (favicon) icon.append(favicon);
 
   const main = document.createElement("div");
@@ -744,7 +759,7 @@ function createItemRow(item: VaultItemSummary): HTMLElement {
   }
   const meta = document.createElement("div");
   meta.className = "item-meta truncate";
-  meta.textContent = item.username || item.uri || "Login";
+  meta.textContent = isNote ? "Secure note" : item.username || item.uri || "Login";
   main.append(name, meta);
   const open = () => void showDetail(item.id);
   main.addEventListener("click", open);
@@ -768,15 +783,19 @@ function createItemRow(item: VaultItemSummary): HTMLElement {
     actions.append(fillButton);
   }
   if (item.uri) actions.append(rowIconButton("↗", "Open website", () => void openWebsite(item.uri!)));
-  actions.append(rowIconButton("⧉", "Copy password", () => void copyItemPassword(item.id)));
+  if (!isNote) actions.append(rowIconButton("⧉", "Copy password", () => void copyItemPassword(item.id)));
 
   const menu = document.createElement("div");
   menu.className = "item-menu";
   menu.hidden = true;
-  menu.append(
-    itemAction("Copy username", () => void copySecret(item.username, "Username copied.")),
-    itemAction("Copy password", () => void copyItemPassword(item.id)),
-  );
+  if (isNote) {
+    menu.append(itemAction("Copy notes", () => void copyItemNotes(item.id)));
+  } else {
+    menu.append(
+      itemAction("Copy username", () => void copySecret(item.username, "Username copied.")),
+      itemAction("Copy password", () => void copyItemPassword(item.id)),
+    );
+  }
   if (item.editable) menu.append(itemAction("Edit", () => void editItem(item.id)));
   actions.append(
     rowIconButton("⋮", "More actions", () => {
@@ -842,15 +861,19 @@ async function getItemDetail(id: string): Promise<VaultItemDetail> {
 
 function renderDetail(item: VaultItemDetail): void {
   selectedItem = item;
+  const isNote = item.type === "note";
   detailName.textContent = item.name;
-  detailUri.textContent = item.uri ?? "No website saved";
+  detailUri.textContent = isNote ? "Secure note" : item.uri ?? "No website saved";
   detailUsername.textContent = item.username || "—";
   detailPassword.textContent = item.password || "—";
   detailPassword.classList.add("password-mask");
   repromptForm.hidden = !item.protected;
-  passwordRow.hidden = item.protected;
-  fillDetail.hidden = item.protected;
-  totpRow.hidden = !item.hasTotp;
+  usernameRow.hidden = isNote;
+  passwordRow.hidden = isNote || item.protected;
+  fillDetail.hidden = isNote || item.protected;
+  totpRow.hidden = isNote || !item.hasTotp;
+  notesRow.hidden = item.protected || !item.notes;
+  detailNotes.textContent = item.notes ?? "";
   editLogin.hidden = !item.editable || item.protected;
   detailTotp.textContent = item.hasTotp ? "Loading…" : "";
   element<HTMLButtonElement>("reveal-password").textContent = "Show";
@@ -896,15 +919,29 @@ async function copyItemPassword(id: string): Promise<void> {
   }
 }
 
+async function copyItemNotes(id: string): Promise<void> {
+  try {
+    const item = await getItemDetail(id);
+    if (item.protected) {
+      renderDetail(item);
+      showStatus("Confirm your master password before copying these notes.", "neutral");
+      return;
+    }
+    await copySecret(item.notes ?? "", "Notes copied.");
+  } catch (error) {
+    showError(error);
+  }
+}
+
 async function editItem(id: string): Promise<void> {
   try {
     const item = await getItemDetail(id);
     if (!item.editable) {
-      throw new Error("Editing organization-owned logins is not supported yet.");
+      throw new Error("Editing organization-owned items is not supported yet.");
     }
     if (item.protected) {
       renderDetail(item);
-      showStatus("Confirm your master password before editing this login.", "neutral");
+      showStatus("Confirm your master password before editing this item.", "neutral");
       return;
     }
     selectedItem = item;
@@ -916,8 +953,14 @@ async function editItem(id: string): Promise<void> {
 
 function openEditor(item?: VaultItemDetail): void {
   editingId = item?.id ?? null;
-  editorTitle.textContent = item ? "Edit login" : "Add login";
-  loginName.value = item?.name ?? suggestedSiteName();
+  const itemType = item?.type ?? "login";
+  editorTitle.textContent = item
+    ? itemType === "note" ? "Edit secure note" : "Edit login"
+    : "Add item";
+  loginType.value = itemType;
+  loginType.disabled = Boolean(item);
+  applyEditorTypeVisibility();
+  loginName.value = item?.name ?? (itemType === "login" ? suggestedSiteName() : "");
   loginUsername.value = item?.username ?? "";
   loginPassword.value = item?.password ?? "";
   loginPassword.type = "password";
@@ -942,6 +985,19 @@ function openEditor(item?: VaultItemDetail): void {
   showView("editor");
   loginName.focus();
   void refreshTotpPreview();
+}
+
+function applyEditorTypeVisibility(): void {
+  const isNote = loginType.value === "note";
+  loginOnlyFields.hidden = isNote;
+  if (!editingId) {
+    editorTitle.textContent = isNote ? "Add secure note" : "Add login";
+  }
+  if (currentView === "editor") {
+    appTitle.textContent = editingId
+      ? isNote ? "Edit secure note" : "Edit login"
+      : isNote ? "New secure note" : "New login";
+  }
 }
 
 function createUriRow(uri: LoginWriteUri): HTMLElement {
@@ -1063,21 +1119,19 @@ function collectFields(): LoginWriteField[] {
 }
 
 async function saveEditor(): Promise<void> {
+  const isNote = loginType.value === "note";
   const creatingInOrganization = !editingId && loginOrganization.value;
   const collectionIds = creatingInOrganization ? collectSelectedCollectionIds() : [];
+  const noun = isNote ? "secure note" : "login";
   if (creatingInOrganization && collectionIds.length === 0) {
-    showError(new Error("Choose at least one collection for an organization login."));
+    showError(new Error(`Choose at least one collection for an organization ${noun}.`));
     return;
   }
   setBusy(editorSubmit, true, "Saving…");
   clearStatus();
   try {
-    const login = {
+    const shared = {
       name: loginName.value,
-      username: loginUsername.value,
-      password: loginPassword.value,
-      ...(loginTotp.value.trim() ? { totp: loginTotp.value.trim() } : {}),
-      uris: collectUris(),
       notes: loginNotes.value,
       favorite: loginFavorite.checked,
       folderId: loginFolder.value || null,
@@ -1087,7 +1141,34 @@ async function saveEditor(): Promise<void> {
         : {}),
     };
     const id = editingId;
-    const data = await request(id ? { type: "vault.update", id, login } : { type: "vault.create", login });
+    const data = isNote
+      ? await request(
+          id ? { type: "note.update", id, note: shared } : { type: "note.create", note: shared },
+        )
+      : await request(
+          id
+            ? {
+                type: "vault.update",
+                id,
+                login: {
+                  ...shared,
+                  username: loginUsername.value,
+                  password: loginPassword.value,
+                  ...(loginTotp.value.trim() ? { totp: loginTotp.value.trim() } : {}),
+                  uris: collectUris(),
+                },
+              }
+            : {
+                type: "vault.create",
+                login: {
+                  ...shared,
+                  username: loginUsername.value,
+                  password: loginPassword.value,
+                  ...(loginTotp.value.trim() ? { totp: loginTotp.value.trim() } : {}),
+                  uris: collectUris(),
+                },
+              },
+        );
     if (data.type !== "done") throw new Error("The background worker returned an invalid save response.");
     editorForm.reset();
     editingId = null;
@@ -1098,12 +1179,16 @@ async function saveEditor(): Promise<void> {
     }
     showView("vault");
     await loadItems();
-    showStatus(id ? "Login updated." : "Login added.", "success");
+    showStatus(id ? `${capitalize(noun)} updated.` : `${capitalize(noun)} added.`, "success");
   } catch (error) {
     showError(error);
   } finally {
     setBusy(editorSubmit, false, "Save");
   }
+}
+
+function capitalize(value: string): string {
+  return value.charAt(0).toLocaleUpperCase() + value.slice(1);
 }
 
 function editableCurrentUrl(): string {
@@ -1377,8 +1462,10 @@ function showView(name: keyof typeof views): void {
     vault: "Vault",
     generator: "Generator",
     settings: "Settings",
-    detail: "Login",
-    editor: editingId ? "Edit login" : "New login",
+    detail: selectedItem?.type === "note" ? "Secure note" : "Login",
+    editor: editingId
+      ? loginType.value === "note" ? "Edit secure note" : "Edit login"
+      : loginType.value === "note" ? "New secure note" : "New login",
   } satisfies Record<keyof typeof views, string>)[name];
 }
 

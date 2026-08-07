@@ -445,6 +445,8 @@ button:disabled { cursor: wait; opacity: .6; }
 .totp-preview { flex: none; padding: 4px 8px; border-radius: 999px; background: var(--surface-strong); color: var(--muted); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; }
 
 .secret-row { min-height: 58px; padding: 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+.note-row { align-items: flex-start; }
+.note-text { margin: 4px 0 0; overflow-wrap: anywhere; white-space: pre-wrap; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
 .reprompt { padding: 11px; border: 1px solid var(--reprompt-border); border-radius: 10px; background: var(--reprompt-bg); }
 .secret-row > div:first-child { min-width: 0; flex: 1; }
 .secret { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
